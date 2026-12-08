@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔔 dingdone
+<img src="docs/social.png" alt="dingdone: Hit enter. Walk away. It'll call you back." width="100%">
 
 ### Stop watching your AI think.
 

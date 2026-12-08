@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>dingdone banner (source)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;700&family=Geist+Mono:wght@400&display=swap">
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9e7e2; font-family: Geist, system-ui, sans-serif; color: #1d1d1b; -webkit-font-smoothing: antialiased; }
+main { max-width: 1400px; margin: 0 auto; padding: 36px 24px 80px; }
+h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 6px; }
+.lede { color: #6b6a65; margin-bottom: 28px; max-width: 75ch; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(660px, 1fr)); gap: 28px; }
+figure { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.frame { width: 640px; height: 320px; overflow: hidden; border-radius: 8px; }
+.frame .banner { transform: scale(.5); transform-origin: 0 0; }
+figcaption { padding: 12px 6px 4px; font-size: 14px; line-height: 1.45; color: #555; max-width: 640px; }
+figcaption b { color: #1d1d1b; font-size: 16px; margin-right: 6px; }
+body.only { background: none; } body.only main { padding: 0; max-width: none; }
+body.only h1, body.only .lede, body.only figcaption { display: none; }
+body.only .grid { display: block; } body.only figure { padding: 0; box-shadow: none; border-radius: 0; display: none; }
+body.only figure.show { display: block; } body.only .frame { width: 1280px; height: 640px; border-radius: 0; }
+body.only .frame .banner { transform: none; }
+
+.banner { width: 1280px; height: 640px; position: relative; overflow: hidden; font-family: Geist, sans-serif; }
+.banner .rings { position: absolute; left: 0; top: 0; }
+.banner .grain { position: absolute; inset: 0; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); opacity: .07; mix-blend-mode: overlay; pointer-events: none; }
+.banner .bell { display: block; overflow: visible; }
+.agents { font-family: "Geist Mono", monospace; text-transform: uppercase; letter-spacing: .14em; white-space: nowrap; }
+
+/* G1 */
+.g1 { background: #09090b; color: #fafafa; }
+.g1 .glow { position: absolute; left: 300px; top: 320px; width: 760px; height: 760px; margin: -380px 0 0 -380px;
+            background: radial-gradient(closest-side, rgba(255,110,55,.30), rgba(255,110,55,.08) 55%, transparent); }
+.g1 .tile { position: absolute; left: 200px; top: 220px; width: 200px; height: 200px; border-radius: 56px;
+            display: grid; place-items: center;
+            background: linear-gradient(155deg, #ffc684 0%, #ff7f47 48%, #ec4a2e 100%);
+            box-shadow: 0 50px 100px -28px rgba(255,96,48,.65), 0 0 0 1px rgba(255,255,255,.08),
+                        inset 0 2px 0 rgba(255,255,255,.5), inset 0 -14px 34px rgba(150,28,8,.38); }
+.g1 .text { position: absolute; left: 488px; top: 0; bottom: 0; right: 70px; display: flex; flex-direction: column; justify-content: center; padding-bottom: 14px; }
+.g1 .word { font-size: 124px; font-weight: 700; letter-spacing: -0.055em; line-height: .95; }
+.g1 .tag { font-size: 46px; font-weight: 600; letter-spacing: -0.03em; margin-top: 26px; }
+.g1 .grad { background: linear-gradient(90deg, #ffc684, #ff6a3d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.g1 .sub { font-size: 23px; line-height: 1.5; color: #8d8d96; margin-top: 16px; max-width: 640px; letter-spacing: -0.005em; }
+.g1 .agents { position: absolute; left: 490px; bottom: 58px; font-size: 14px; color: #55555d; }
+
+/* G2 */
+.g2 { background: radial-gradient(120% 90% at 50% 40%, #fbf8f3 0%, #f1ece3 100%); color: #121212;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 30px; }
+.g2 .tile { width: 132px; height: 132px; border-radius: 36px; display: grid; place-items: center;
+            background: linear-gradient(160deg, #2a2a2e 0%, #0d0d0f 100%);
+            box-shadow: 0 28px 50px -18px rgba(40,25,5,.45), 0 0 0 1px rgba(0,0,0,.06), inset 0 1.5px 0 rgba(255,255,255,.14); }
+.g2 .word { font-size: 150px; font-weight: 700; letter-spacing: -0.06em; line-height: .95; margin-top: 38px; }
+.g2 .tag { font-family: "Instrument Serif", serif; font-style: italic; font-size: 60px; color: #4a4239; margin-top: 8px; letter-spacing: -0.01em; }
+.g2 .agents { position: absolute; bottom: 46px; font-size: 14px; color: #a39b8f; }
+.g2 .grain { opacity: .35; mix-blend-mode: multiply; filter: contrast(.6) brightness(1.4); }
+
+/* G3 */
+.g3 { background: radial-gradient(90% 80% at 50% 30%, #231845 0%, #0e0b1a 62%, #09080f 100%); color: #f6f4ff; }
+.g3 .core { position: absolute; left: 640px; top: 214px; transform: translate(-50%, -50%); }
+.g3 .word { position: absolute; left: 0; right: 0; top: 352px; text-align: center; font-size: 112px; font-weight: 700; letter-spacing: -0.055em; line-height: 1; }
+.g3 .tag { position: absolute; left: 0; right: 0; top: 486px; text-align: center; font-size: 30px; font-weight: 500; color: #b8b1d4; letter-spacing: -0.01em; }
+.g3 .agents { position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; color: #6d6789; }
+
+/* G4 */
+.g4 { background: #fbfaf8; color: #111; }
+.g4 .panel { position: absolute; left: 0; top: 0; bottom: 0; width: 560px; overflow: hidden;
+             background: linear-gradient(160deg, #ffbd77 0%, #ff7a45 52%, #e8442b 100%); }
+.g4 .panel .grain { opacity: .16; }
+.g4 .bigbell { position: absolute; left: 280px; top: 320px; transform: translate(-50%, -52%); }
+.g4 .text { position: absolute; left: 640px; right: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; padding-bottom: 20px; }
+.g4 .kicker { font-family: "Geist Mono", monospace; font-size: 15px; text-transform: uppercase; letter-spacing: .16em; color: #e0582f; font-weight: 500; }
+.g4 .word { font-size: 116px; font-weight: 700; letter-spacing: -0.055em; line-height: .95; margin-top: 18px; }
+.g4 .tag { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; margin-top: 22px; }
+.g4 .sub { font-size: 23px; line-height: 1.5; color: #6e6c69; margin-top: 12px; max-width: 540px; }
+.g4 .agents { position: absolute; left: 642px; bottom: 50px; font-size: 13px; color: #9b9893; }
+</style></head><body><main>
+<h1>dingdone social banner</h1><p class="lede">Source for docs/social.png. Render with: google-chrome --headless=new --hide-scrollbars --window-size=1280,640 --screenshot=social.png "file://$PWD/assets/banner.html?only=G3"</p><div class="grid"><figure data-id="G3"><div class="frame">
+<div class="banner g3">
+  <svg class="rings" width="1280" height="640" viewBox="0 0 1280 640" style="-webkit-mask-image:linear-gradient(#000 30%, transparent 82%);mask-image:linear-gradient(#000 30%, transparent 82%)"><defs><linearGradient id="rg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#8f72ff"/></linearGradient></defs><circle cx="640" cy="214" r="62" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.620"/><circle cx="640" cy="214" r="116" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.571"/><circle cx="640" cy="214" r="170" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.522"/><circle cx="640" cy="214" r="224" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.473"/><circle cx="640" cy="214" r="278" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.423"/><circle cx="640" cy="214" r="332" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.374"/><circle cx="640" cy="214" r="386" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.325"/><circle cx="640" cy="214" r="440" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.276"/><circle cx="640" cy="214" r="494" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.227"/><circle cx="640" cy="214" r="548" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.177"/><circle cx="640" cy="214" r="602" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.128"/><circle cx="640" cy="214" r="656" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.079"/><circle cx="640" cy="214" r="710" fill="none" stroke="url(#rg3)" stroke-width="1.5" opacity="0.030"/></svg>
+  <div class="core"><svg class="bell" width="104" height="108" viewBox="-4 4 108 104" style="transform:rotate(-10deg);filter:drop-shadow(0 0 26px rgba(255,170,110,.75))"><g fill="#fff"><circle cx="50" cy="14.5" r="5"/><path d="M50 22 C 32 22 25 37 25 54 V 66 C 25 71.5 21 74.5 17 77 H 83 C 79 74.5 75 71.5 75 66 V 54 C 75 37 68 22 50 22 Z"/><rect x="14" y="80.5" width="72" height="6.5" rx="3.25"/><circle cx="50" cy="96" r="5.5"/></g></svg></div>
+  <div class="word">dingdone</div>
+  <div class="tag">Hit enter. Walk away. It'll call you back.</div>
+  <div class="agents">Claude Code&nbsp;&nbsp;·&nbsp;&nbsp;Codex&nbsp;&nbsp;·&nbsp;&nbsp;Gemini CLI&nbsp;&nbsp;·&nbsp;&nbsp;Cursor&nbsp;&nbsp;·&nbsp;&nbsp;OpenCode</div>
+  <div class="grain"></div>
+</div></div><figcaption><b>G3 · Ripples</b>Centred: the bell sends sound rings out across the whole banner. The most "sound" of the set.</figcaption></figure></div></main><script>
+const only = new URLSearchParams(location.search).get("only");
+if (only) { document.body.classList.add("only"); document.querySelector(`figure[data-id="${only}"]`).classList.add("show"); }
+</script></body></html>
