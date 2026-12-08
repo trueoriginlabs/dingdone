@@ -1,19 +1,19 @@
 # Writing a custom chime style
 
 This page is written so you can hand it to your AI coding agent: *"Read
-docs/CUSTOM_STYLES.md in trueoriginlabs/claude-session-chime and make me a chime
+docs/CUSTOM_STYLES.md in trueoriginlabs/dingdone and make me a chime
 style that sounds like ___."* It has everything an agent needs.
 
 ## The contract
 
-A style is one Python file in `~/.config/claude-session-chime/styles/` (or
-`$XDG_CONFIG_HOME/claude-session-chime/styles/`). The file name is the style name:
+A style is one Python file in `~/.config/dingdone/styles/` (or
+`$XDG_CONFIG_HOME/dingdone/styles/`). The file name is the style name:
 `styles/rain.py` becomes the style `rain`.
 
 The file must define:
 
 ```python
-DESCRIPTION = "one line shown in `session-chime list`"   # optional
+DESCRIPTION = "one line shown in `dingdone list`"   # optional
 
 def render(r):
     buf = zeros(1.0)          # list of floats, mono, SR (48000) samples per second
@@ -50,15 +50,15 @@ You can also write samples directly: `buf[i] += ...`.
 
 ## Workflow
 
-`session-chime` below is the command that `install.sh` puts in `~/.local/bin`. If it isn't on PATH (for example
+`dingdone` below is the command that `install.sh` puts in `~/.local/bin`. If it isn't on PATH (for example
 with the Claude Code plugin only), use `python3 <path>/chime.py` instead; the plugin's copy is at
-`~/.claude/plugins/cache/claude-session-chime/session-chime/<version>/chime.py`.
+`~/.claude/plugins/cache/dingdone/dingdone/<version>/chime.py`.
 
-1. Write `~/.config/claude-session-chime/styles/<name>.py`.
-2. `session-chime audition <name>` plays four random sessions. Check that they
+1. Write `~/.config/dingdone/styles/<name>.py`.
+2. `dingdone audition <name>` plays four random sessions. Check that they
    differ from each other but all sound like the same family.
-3. `session-chime list` shows the style; errors in the file are printed there.
-4. `session-chime set <name>`, or `/chime <name>` inside Claude Code.
+3. `dingdone list` shows the style; errors in the file are printed there.
+4. `dingdone set <name>`, or `/chime <name>` inside Claude Code.
 
 A broken style file never breaks the hook; it is skipped and the default style
 plays instead. Editing a style file re-renders its cached sounds automatically.

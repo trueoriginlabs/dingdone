@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""session-chime: a gentle sound when your AI coding agent finishes a turn.
+"""dingdone: a gentle sound when your AI coding agent finishes a turn.
 
 Works with Claude Code, Codex, Gemini CLI, Cursor, OpenCode, and anything else
 that can run a command when it is done. Every session gets its own chime: the
 session id is hashed, and the hash picks the key, notes and timbre, so you can
 tell sessions apart by ear.
 
-    chime.py setup [AGENT ...]       wire up hooks (default: every agent found)
-    chime.py remove [AGENT ...]      undo setup
-    chime.py hook [--agent NAME]     hook entry point (reads the agent's hook JSON)
-    chime.py ping [--session ID]     chime now, for tools without hooks
-    chime.py attention [on|off]      the "needs you" sound (questions, permission prompts)
-    chime.py list                    styles and current settings
-    chime.py set STYLE [--agent A]   choose a style (optionally per agent)
-    chime.py volume [0-100|up|down]  show or change loudness
-    chime.py off | on [--session ID] [all]   mute / unmute
-    chime.py play [-s STYLE] [--session ID]  hear a chime now
-    chime.py audition STYLE          play four random sessions of a style
-    chime.py picker                  open the style picker in a browser
+    dingdone setup [AGENT ...]       wire up hooks (default: every agent found)
+    dingdone remove [AGENT ...]      undo setup
+    dingdone hook [--agent NAME]     hook entry point (reads the agent's hook JSON)
+    dingdone ping [--session ID]     chime now, for tools without hooks
+    dingdone attention [on|off]      the "needs you" sound (questions, permission prompts)
+    dingdone list                    styles and current settings
+    dingdone set STYLE [--agent A]   choose a style (optionally per agent)
+    dingdone volume [0-100|up|down]  show or change loudness
+    dingdone off | on [--session ID] [all]   mute / unmute
+    dingdone play [-s STYLE] [--session ID]  hear a chime now
+    dingdone audition STYLE          play four random sessions of a style
+    dingdone picker                  open the style picker in a browser
 
-Config:        $XDG_CONFIG_HOME/claude-session-chime/config.json (~/.config/...)
-Custom styles: $XDG_CONFIG_HOME/claude-session-chime/styles/*.py (see docs/CUSTOM_STYLES.md)
-Cache:         $XDG_CACHE_HOME/claude-session-chime/ (rendered WAVs)
+Config:        $XDG_CONFIG_HOME/dingdone/config.json (~/.config/...)
+Custom styles: $XDG_CONFIG_HOME/dingdone/styles/*.py (see docs/CUSTOM_STYLES.md)
+Cache:         $XDG_CACHE_HOME/dingdone/ (rendered WAVs)
 
 Only the Python standard library is used. The built-in synthesis is mirrored 1:1
 in docs/index.html (same hash, PRNG and draw order); tests/parity.py checks it.
@@ -38,11 +38,11 @@ import wave
 HERE = os.path.dirname(os.path.abspath(__file__))
 _XDG_CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 _XDG_CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-CONFIG_DIR = os.path.join(_XDG_CONFIG, "claude-session-chime")
+CONFIG_DIR = os.path.join(_XDG_CONFIG, "dingdone")
 CONFIG = os.path.join(CONFIG_DIR, "config.json")
 STYLE_DIR = os.path.join(CONFIG_DIR, "styles")
 MUTED = os.path.join(CONFIG_DIR, "muted-sessions")
-CACHE = os.path.join(_XDG_CACHE, "claude-session-chime")
+CACHE = os.path.join(_XDG_CACHE, "dingdone")
 SR = 48000
 VERSION = "v1"  # bump when built-in synthesis changes; invalidates cached WAVs
 M32 = 0xFFFFFFFF
@@ -382,7 +382,7 @@ BUILTIN_STYLES = frozenset(STYLES)
 
 # ---------------------------------------------------------------- custom styles
 def load_custom_styles(verbose=False):
-    """Load ~/.config/claude-session-chime/styles/*.py. Each file defines
+    """Load ~/.config/dingdone/styles/*.py. Each file defines
     render(r) -> list of floats at SR (or (list, trim)) and may set DESCRIPTION.
     The building blocks below are pre-imported into each file's namespace."""
     try:
@@ -466,8 +466,9 @@ def load_config():
             cfg.update(json.load(f))
     except (OSError, ValueError):
         pass
-    if os.environ.get("CLAUDE_CHIME_STYLE"):
-        cfg["style"] = os.environ["CLAUDE_CHIME_STYLE"]
+    env_style = os.environ.get("DINGDONE_STYLE")
+    if env_style:
+        cfg["style"] = env_style
     if cfg["style"] not in STYLES:
         cfg["style"] = DEFAULTS["style"]
     try:
@@ -569,7 +570,7 @@ def interactive_session(agent):
     """Only chime for sessions a person is attending. For Claude Code, `claude -p`,
     the Agent SDK and other headless runs set CLAUDE_CODE_SESSION_ATTENDED=0 and
     an sdk-* CLAUDE_CODE_ENTRYPOINT. (Subagents never fire Stop.)"""
-    if os.environ.get("CLAUDE_CHIME_ALWAYS") == "1" or agent != "claude":
+    if os.environ.get("DINGDONE_ALWAYS") == "1" or agent != "claude":
         return True
     attended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED")
     if attended is not None:
@@ -657,21 +658,28 @@ def run_hook(cfg, agent, kind="done"):
 
 
 # ---------------------------------------------------------------- agent setup
-MARK = "session-chime"
-OPENCODE_PLUGIN = """// session-chime for OpenCode: chime when a session goes idle (agent finished a turn).
-// Installed by `chime.py setup opencode`; remove with `chime.py remove opencode`.
+MARK = "dingdone"
+OPENCODE_PLUGIN = """// dingdone for OpenCode: a chime when a session finishes a turn (session.idle),
+// and the "needs you" variant when it waits on you (permission or question).
+// Installed by `dingdone setup opencode`; remove with `dingdone remove opencode`.
 import { spawn } from "node:child_process";
 
 const SCRIPT = %s;
+const NEEDS_YOU = new Set(["permission.asked", "permission.updated", "question.asked"]);
 
-export const SessionChime = async () => ({
+function ding(id, kind) {
+  try {
+    spawn("python3", [SCRIPT, "ping", "--agent", "opencode", "--kind", kind, "--session", String(id ?? "opencode")],
+          { detached: true, stdio: "ignore" }).unref();
+  } catch {}
+}
+
+export const Dingdone = async () => ({
   event: async ({ event }) => {
-    if (event?.type !== "session.idle") return;
-    const id = String(event.properties?.sessionID ?? "opencode");
-    try {
-      spawn("python3", [SCRIPT, "ping", "--agent", "opencode", "--session", id],
-            { detached: true, stdio: "ignore" }).unref();
-    } catch {}
+    const p = event?.properties ?? {};
+    const id = p.sessionID ?? p.info?.sessionID ?? p.session_id;
+    if (event?.type === "session.idle") ding(id, "done");
+    else if (NEEDS_YOU.has(event?.type)) ding(id, "attention");
   },
 });
 """
@@ -689,7 +697,7 @@ def agent_paths():
         "codex": os.path.join(codex, "hooks.json"),
         "gemini": _home(".gemini", "settings.json"),
         "cursor": _home(".cursor", "hooks.json"),
-        "opencode": os.path.join(_XDG_CONFIG, "opencode", "plugins", "session-chime.js"),
+        "opencode": os.path.join(_XDG_CONFIG, "opencode", "plugins", "dingdone.js"),
     }
 
 
@@ -719,7 +727,7 @@ def _edit_json(path, mutate):
     if json.dumps(data, sort_keys=True) == before:
         return msg or "unchanged"
     if os.path.exists(path):
-        shutil.copy2(path, path + ".bak-session-chime")
+        shutil.copy2(path, path + ".bak-dingdone")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
@@ -728,16 +736,17 @@ def _edit_json(path, mutate):
 
 
 def _ours(entry):
-    """True if a hook entry (any agent's shape) belongs to session-chime."""
+    """True if a hook entry (any agent's shape) was added by dingdone, from any
+    install path."""
     if not isinstance(entry, dict):
         return False
-    if MARK in str(entry.get("command", "")) or entry.get("name") == MARK:
+    if entry.get("name") == MARK or 'chime.py" hook' in str(entry.get("command", "")):
         return True
     return any(_ours(h) for h in entry.get("hooks", []) if isinstance(h, dict))
 
 
-def _set_event(data, event, entry):
-    hooks = data.setdefault("hooks", {})
+def _set_event(data, event, entry, key="hooks"):
+    hooks = data.setdefault(key, {})
     kept = [e for e in hooks.get(event, []) if not _ours(e)]
     if entry is not None:
         kept.append(entry)
@@ -745,18 +754,6 @@ def _set_event(data, event, entry):
         hooks[event] = kept
     else:
         hooks.pop(event, None)
-        if not hooks:
-            data.pop("hooks", None)
-
-
-# Claude Code: finished (Stop), and "needs you": a question or plan approval
-# (PreToolUse on those tools, immediate) or a permission / MCP prompt that has
-# waited about 6 s without you typing (Notification).
-CLAUDE_EVENTS = (
-    ("Stop", None, "done"),
-    ("PreToolUse", "AskUserQuestion|ExitPlanMode", "attention"),
-    ("Notification", "permission_prompt|elicitation_dialog|elicitation_url_dialog", "attention"),
-)
 
 
 def _command(agent, kind="done"):
@@ -764,46 +761,65 @@ def _command(agent, kind="done"):
     return f'python3 "{os.path.abspath(__file__)}" hook --agent {agent}{extra}'
 
 
+# Per agent: (event, matcher, kind). "done" = finished its turn; "attention" =
+# waiting on you mid-task (a question, a plan to approve, a permission prompt).
+#  Claude Code: questions/plan approval fire at once (PreToolUse); permission and
+#    MCP prompts fire after ~6 s without typing (Notification, Claude Code's own
+#    "you seem away" timer).
+#  Codex: PermissionRequest fires when it asks for approval; request_user_input
+#    is its question tool.
+#  Gemini CLI: Notification (ToolPermission); ask_user / exit_plan_mode tools.
+#  Cursor: has no hook for "waiting on you" (and its preToolUse treats empty
+#    output as a block), so only "done".
+HOOK_EVENTS = {
+    "claude": (("Stop", None, "done"),
+               ("PreToolUse", "AskUserQuestion|ExitPlanMode", "attention"),
+               ("Notification", "permission_prompt|elicitation_dialog|elicitation_url_dialog", "attention")),
+    "codex": (("Stop", None, "done"),
+              ("PermissionRequest", None, "attention"),
+              ("PreToolUse", "^request_user_input$", "attention")),
+    "gemini": (("AfterAgent", "*", "done"),
+               ("Notification", "*", "attention"),
+               ("BeforeTool", "^(ask_user|exit_plan_mode)$", "attention")),
+}
+
+
+def _hook_entry(agent, matcher, kind):
+    h = {"type": "command", "command": _command(agent, kind), "timeout": 5}
+    if agent == "gemini":
+        h = {"name": MARK, "type": "command", "command": _command(agent, kind), "timeout": 5000}  # ms
+    entry = {"hooks": [h]}
+    return {"matcher": matcher, **entry} if matcher else entry
+
+
 def setup_agent(agent, install):
     path = agent_paths()[agent]
-    if agent == "claude":
+    if agent in HOOK_EVENTS:
         def mutate(d):
-            if install and any(k.startswith("session-chime@") and v for k, v in d.get("enabledPlugins", {}).items()):
-                for event, _, _ in CLAUDE_EVENTS:
-                    _set_event(d, event, None)
+            plugin = agent == "claude" and any(
+                k.split("@")[0] == MARK and v
+                for k, v in d.get("enabledPlugins", {}).items())
+            for event, matcher, kind in HOOK_EVENTS[agent]:
+                _set_event(d, event, _hook_entry(agent, matcher, kind) if install and not plugin else None)
+            if not d.get("hooks"):
+                d.pop("hooks", None)
+            if install and plugin:
                 return "plugin already installed; using that"
-            for event, matcher, kind in CLAUDE_EVENTS:
-                entry = {"hooks": [{"type": "command", "command": _command(agent, kind), "timeout": 5}]}
-                if matcher:
-                    entry = {"matcher": matcher, **entry}
-                _set_event(d, event, entry if install else None)
         msg = _edit_json(path, mutate)
-        msg += "; " + _claude_commands(os.path.dirname(path), install and "plugin" not in msg)
+        if agent == "claude":
+            msg += "; " + _claude_commands(os.path.dirname(path), install and "plugin" not in msg)
+        if agent == "codex" and install:
+            msg += "; trust the hooks once in Codex with /hooks"
         return msg
-    if agent == "codex":
-        return _edit_json(path, lambda d: _set_event(
-            d, "Stop", {"hooks": [{"type": "command", "command": _command(agent), "timeout": 5}]}
-            if install else None)) + ("; trust it once in Codex with /hooks" if install else "")
-    if agent == "gemini":
-        return _edit_json(path, lambda d: _set_event(
-            d, "AfterAgent", {"matcher": "*", "hooks": [{"name": MARK, "type": "command",
-                                                          "command": _command(agent), "timeout": 5000}]}
-            if install else None))
     if agent == "cursor":
         def mutate(d):
             d.setdefault("version", 1)
-            hooks = d.setdefault("hooks", {})
-            kept = [e for e in hooks.get("stop", []) if not _ours(e)]
-            if install:
-                kept.append({"command": _command(agent), "timeout": 5})
-            if kept:
-                hooks["stop"] = kept
-            else:
-                hooks.pop("stop", None)
-        return _edit_json(path, mutate)
+            _set_event(d, "stop", {"command": _command(agent), "timeout": 5} if install else None)
+        return _edit_json(path, mutate) + ('; "needs you" is not available in Cursor' if install else "")
     if agent == "opencode":
+        plugdir = os.path.dirname(path)
         if install:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.makedirs(plugdir, exist_ok=True)
             with open(path, "w") as f:
                 f.write(OPENCODE_PLUGIN % json.dumps(os.path.abspath(__file__)))
             return "plugin written"
@@ -865,7 +881,7 @@ def main(argv):
     load_custom_styles(verbose=argv[:1] in ([], ["list"], ["play"], ["audition"]))
     cfg = load_config()
     styles = list(STYLES)
-    ap = argparse.ArgumentParser(prog="session-chime",
+    ap = argparse.ArgumentParser(prog="dingdone",
                                  description="Per-session completion chime for AI coding agents.")
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("hook", help="hook entry point (reads hook JSON on stdin)")
@@ -877,6 +893,7 @@ def main(argv):
     p = sub.add_parser("ping", help="chime now, detached (for tools without hooks)")
     p.add_argument("--agent", default="other")
     p.add_argument("--session", help="session id (default: this terminal)")
+    p.add_argument("--kind", default="done", choices=["done", "attention"])
     for name in ("setup", "remove"):
         p = sub.add_parser(name, help=f"{name} hooks for agents (default: all detected)")
         p.add_argument("agents", nargs="*", choices=list(AGENTS) + ["all"], metavar="AGENT")
@@ -913,7 +930,7 @@ def main(argv):
         print('"needs you" sound is ' + ("on" if cfg["attention"] else "off"))
         return 0
     if args.cmd == "ping":
-        return fire(cfg, args.session or fallback_session(), args.agent)
+        return fire(cfg, args.session or fallback_session(), args.agent, attention=args.kind == "attention")
     if args.cmd in ("setup", "remove"):
         targets = list(AGENTS) if "all" in args.agents else (args.agents or detect_agents())
         if not targets:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>session-chime: pick a sound</title>
+<title>dingdone: pick a sound</title>
 <style>
   :root {
     --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e3e1db;
@@ -50,12 +50,12 @@
 </head>
 <body>
 <main>
-  <h1>session-chime</h1>
+  <h1>dingdone</h1>
   <p class="lede">A gentle sound when your AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, OpenCode) finishes
     a turn, different for every session so you can tell your terminals apart by ear. Install and docs:
-    <a href="https://github.com/trueoriginlabs/claude-session-chime">github.com/trueoriginlabs/claude-session-chime</a>.</p>
+    <a href="https://github.com/trueoriginlabs/dingdone">github.com/trueoriginlabs/dingdone</a>.</p>
   <p class="lede">Each style is a generator. Your session id is hashed, and the hash picks the key, the notes and
-    small timbre details, so each Claude session gets its own chime and keeps it for the whole session.
+    small timbre details, so each agent session gets its own chime and keeps it for the whole session.
     The six buttons on each card are six random sessions. This page uses the exact synthesis code the hook runs,
     so what you hear here is what you'll hear in the terminal.</p>
 
@@ -70,9 +70,9 @@
 
   <div class="cmd" id="cmd"></div>
   <div class="hint">Click "Use this" on a card, then paste the command above into a terminal (it is copied to your
-    clipboard). If you installed with <code>install.sh</code>, <code>session-chime set &lt;style&gt;</code> does the same,
+    clipboard). If you installed with <code>install.sh</code>, <code>dingdone set &lt;style&gt;</code> does the same,
     and in Claude Code so does <code>/chime &lt;style&gt;</code>. Want a sound that isn't here? Ask your AI to write one:
-    see <a href="https://github.com/trueoriginlabs/claude-session-chime#-make-your-own-sound-with-your-ai">make your own sound</a>.
+    see <a href="https://github.com/trueoriginlabs/dingdone#-make-your-own-sound-with-your-ai">make your own sound</a>.
     The change applies to the next chime, with no restart needed.</div>
 </main>
 
@@ -307,7 +307,7 @@ if (typeof document !== "undefined") {
   }
   function updateCmd() {
     document.getElementById("cmd").textContent =
-      `mkdir -p ~/.config/claude-session-chime && printf '{"style": "${chosen}", "gain": ${gain()}}\\n' > ~/.config/claude-session-chime/config.json`;
+      `mkdir -p ~/.config/dingdone && printf '{"style": "${chosen}", "gain": ${gain()}}\\n' > ~/.config/dingdone/config.json`;
   }
   function build() {
     const grid = document.getElementById("grid"); grid.innerHTML = "";

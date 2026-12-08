@@ -1,7 +1,7 @@
 # Example custom style: a few soft raindrops on a tin roof.
-# Copy to ~/.config/claude-session-chime/styles/rain.py, then:
-#   session-chime audition rain      # hear four random sessions
-#   session-chime set rain           # use it
+# Copy to ~/.config/dingdone/styles/rain.py, then:
+#   dingdone audition rain      # hear four random sessions
+#   dingdone set rain           # use it
 DESCRIPTION = "A few soft raindrops on a tin roof"
 
 

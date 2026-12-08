@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔔 session-chime
+# 🔔 dingdone
 
 ### Stop watching your AI think.
 
@@ -10,7 +10,7 @@ Works with **Claude Code** · **Codex** · **Gemini CLI** · **Cursor** · **Ope
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#claude-code-plugin)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-3d6b5c)](#install)
-[![Hear it](https://img.shields.io/badge/%E2%96%B6_hear_it-in_your_browser-555)](https://trueoriginlabs.github.io/claude-session-chime/)
+[![Hear it](https://img.shields.io/badge/%E2%96%B6_hear_it-in_your_browser-555)](https://trueoriginlabs.github.io/dingdone/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
@@ -43,7 +43,7 @@ Every time your agent finishes a turn, it plays a short, gentle sound that is **
 The session id is hashed, and the hash picks the musical key, the notes and small timbre details. A session keeps
 the same chime for its whole life, and two sessions almost never share one.
 
-**▶ Hear the sounds first: https://trueoriginlabs.github.io/claude-session-chime/**
+**▶ Hear the sounds first: https://trueoriginlabs.github.io/dingdone/**
 
 The picker page runs the exact synthesis code the hook runs, so what you hear there is what you get.
 
@@ -55,38 +55,38 @@ already there: `pw-play` (PipeWire), `paplay` (PulseAudio) or `aplay` (ALSA) on 
 ### Any agent: one command
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/install.sh | bash
 ```
 
 This finds the agents you have and hooks each one up. To pick specific agents:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/install.sh | bash -s -- codex gemini
+curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/install.sh | bash -s -- codex gemini
 ```
 
-Or from a clone: `./install.sh [--style glass] [AGENT ...]`. It copies the files to `~/.local/share/session-chime`,
-adds the `session-chime` command to `~/.local/bin`, and backs up every config file it touches
-(`*.bak-session-chime`). Restart open agent sessions afterwards so they load the hook.
+Or from a clone: `./install.sh [--style glass] [AGENT ...]`. It copies the files to `~/.local/share/dingdone`,
+adds the `dingdone` command to `~/.local/bin`, and backs up every config file it touches
+(`*.bak-dingdone`). Restart open agent sessions afterwards so they load the hook.
 
 | Agent | What gets added | Notes |
 |-|-|-|
-| **Claude Code** | `Stop` hook in `~/.claude/settings.json`, plus the `/chime…` slash commands | Skipped if the plugin is installed |
-| **Codex** | `Stop` hook in `~/.codex/hooks.json` | Codex asks you to trust new hooks once: open `/hooks` |
-| **Gemini CLI** | `AfterAgent` hook in `~/.gemini/settings.json` | |
-| **Cursor** | `stop` hook in `~/.cursor/hooks.json` | Stays quiet if you pressed stop yourself |
-| **OpenCode** | Plugin `~/.config/opencode/plugins/session-chime.js` (on `session.idle`) | |
-| **Anything else** | Run `session-chime ping` when it's done | See below |
+| **Claude Code** | Hooks in `~/.claude/settings.json`, plus the `/chime…` slash commands | Skipped if the plugin is installed |
+| **Codex** | Hooks in `~/.codex/hooks.json` | Codex asks you to trust new hooks once: open `/hooks` |
+| **Gemini CLI** | Hooks in `~/.gemini/settings.json` | |
+| **Cursor** | `stop` hook in `~/.cursor/hooks.json` | Stays quiet if you pressed stop yourself. No "needs you" (see below) |
+| **OpenCode** | Plugin `~/.config/opencode/plugins/dingdone.js` | |
+| **Anything else** | Run `dingdone ping` when it's done | See below |
 
 ### Claude Code plugin
 
 For Claude Code alone, you can also install it as a plugin instead:
 
 ```
-/plugin marketplace add trueoriginlabs/claude-session-chime
-/plugin install session-chime@claude-session-chime
+/plugin marketplace add trueoriginlabs/dingdone
+/plugin install dingdone@dingdone
 ```
 
-Update later with `/plugin update session-chime`. If you also run `install.sh` for other agents, it sees the plugin
+Update later with `/plugin update dingdone`. If you also run `install.sh` for other agents, it sees the plugin
 and leaves Claude Code alone, so you never get two chimes.
 
 ### Other tools
@@ -94,8 +94,8 @@ and leaves Claude Code alone, so you never get two chimes.
 Anything that can run a command when it finishes can chime:
 
 ```bash
-some-long-task; session-chime ping                     # after any shell command
-aider --notifications-command "session-chime ping --agent aider"
+some-long-task; dingdone ping                     # after any shell command
+aider --notifications-command "dingdone ping --agent aider"
 ```
 
 `ping` returns immediately. Without `--session`, each terminal gets its own sound.
@@ -104,16 +104,24 @@ aider --notifications-command "session-chime ping --agent aider"
 
 There are two sounds per session, so you know whether to come back now or just eventually:
 
-| You hear | It means | When (Claude Code) |
+| You hear | It means |
+|-|-|
+| The session's chime | **Done.** The agent finished its turn |
+| The same chime, a fourth higher, twice ("ding-ding") | **Needs you.** It's waiting on you mid-task: a question, a plan to approve, a permission prompt |
+
+What triggers "needs you" in each agent:
+
+| Agent | Done | Needs you |
 |-|-|-|
-| The session's chime | **Done.** The agent finished its turn | When the turn ends (`Stop`) |
-| The same chime, a fourth higher, twice ("ding-ding") | **Needs you.** It's waiting on you mid-task | As soon as Claude asks you a question (`AskUserQuestion`) or wants a plan approved (`ExitPlanMode`); or when a permission prompt or MCP form has waited about 6 s without you typing (`Notification`) |
+| **Claude Code** | `Stop` | Right away when Claude asks a question (`AskUserQuestion`) or wants a plan approved (`ExitPlanMode`). Permission prompts and MCP forms after they have waited about 6 s without you typing (`Notification`, Claude Code's own "you seem away" timer, so you don't get a sound for prompts you're already answering) |
+| **Codex** | `Stop` | When Codex asks for approval (`PermissionRequest`) or asks you a question (`request_user_input`) |
+| **Gemini CLI** | `AfterAgent` | Tool-permission prompts (`Notification`) and questions or plan approval (`ask_user`, `exit_plan_mode`) |
+| **OpenCode** | `session.idle` | Permission prompts (`permission.asked`) and questions (`question.asked`) |
+| **Cursor** | `stop` | Not available: Cursor has no hook for "waiting on you" |
+| **Anything else** | `dingdone ping` | `dingdone ping --kind attention` |
 
-The permission-prompt timing is Claude Code's own: it only fires when you seem to be away, so you don't get a sound
-for prompts you are already answering. You get at most one "needs you" sound per wait. Turn it off with
-`session-chime attention off`, and hear it with `session-chime play --attention`.
-
-For the other agents, the "needs you" sound isn't hooked up yet; you get the "done" chime.
+You get at most one "needs you" sound per wait. Turn it off with `dingdone attention off`, and hear it with
+`dingdone play --attention`.
 
 ## Turning it on and off, and volume
 
@@ -129,25 +137,25 @@ Slash commands, inside Claude Code:
 | `/chime` | Show the style, volume and whether this session is muted |
 | `/chime glass` | Switch style |
 
-With the plugin, the commands may show up as `/session-chime:chime-off` and so on; typing `/chime-off` finds them.
+With the plugin, the commands may show up as `/dingdone:chime-off` and so on; typing `/chime-off` finds them.
 A muted session stays muted if you resume it. Mutes older than 30 days are cleaned up automatically.
 
 For every agent, the same things work from a terminal:
 
 ```
-session-chime off --session ID     mute one session      session-chime off / on        everything
-session-chime volume 20            0-100, up, down       session-chime set kakko --agent codex
+dingdone off --session ID     mute one session      dingdone off / on        everything
+dingdone volume 20            0-100, up, down       dingdone set kakko --agent codex
 ```
 
 Only sessions you are sitting at make a sound. `claude -p`, Agent SDK runs and other headless Claude sessions stay
 silent (the hook checks `CLAUDE_CODE_SESSION_ATTENDED` and `CLAUDE_CODE_ENTRYPOINT`), and subagents never trigger
-it. Set `CLAUDE_CHIME_ALWAYS=1` if you want headless runs to chime too.
+it. Set `DINGDONE_ALWAYS=1` if you want headless runs to chime too.
 
 ## Choosing a sound
 
-Open the [picker](https://trueoriginlabs.github.io/claude-session-chime/), or run `session-chime picker` for the
+Open the [picker](https://trueoriginlabs.github.io/dingdone/), or run `dingdone picker` for the
 local copy. Click session buttons to hear how chimes vary from session to session, click **Use this** on the style
-you like, and paste the command it copies into a terminal. Or just `session-chime set <style>`, or `/chime <style>`.
+you like, and paste the command it copies into a terminal. Or just `dingdone set <style>`, or `/chime <style>`.
 
 | Style | Sound |
 |-|-|
@@ -164,43 +172,43 @@ you like, and paste the command it copies into a terminal. Or just `session-chim
 | `kakko` | The カッコー cuckoo crossing signal; the far-side pole answers more quietly |
 
 **Know which agent is calling:** give each agent its own style, for example
-`session-chime set kakko --agent codex` and `session-chime set glass --agent claude`.
+`dingdone set kakko --agent codex` and `dingdone set glass --agent claude`.
 
 ## 🪄 Make your own sound with your AI
 
 A style is a short Python file, and the rules are written up for AI agents to follow. Paste this into Claude Code,
 Codex, Gemini or whatever you use:
 
-> Read https://github.com/trueoriginlabs/claude-session-chime/blob/main/docs/CUSTOM_STYLES.md and write me a
-> session-chime style called `rain` that sounds like a few soft raindrops on a tin roof. Save it to
-> `~/.config/claude-session-chime/styles/rain.py`, play it with `session-chime audition rain`, and adjust it until
+> Read https://github.com/trueoriginlabs/dingdone/blob/main/docs/CUSTOM_STYLES.md and write me a
+> dingdone style called `rain` that sounds like a few soft raindrops on a tin roof. Save it to
+> `~/.config/dingdone/styles/rain.py`, play it with `dingdone audition rain`, and adjust it until
 > it sounds right. Then make it my style.
 
 Your agent writes the file, listens to the output through `audition` (four random sessions, so you hear how it
 varies), and switches you over. Ask for anything: *a temple bell*, *two notes from a 90s phone*, *a sleepy owl*,
 *a soft knock on a wooden door*. `examples/styles/rain.py` is a complete 20-line example.
 
-Custom styles live in `~/.config/claude-session-chime/styles/`, survive updates, and a broken one never breaks the
+Custom styles live in `~/.config/dingdone/styles/`, survive updates, and a broken one never breaks the
 hook: the default style plays instead.
 
 ## Commands
 
 ```
-session-chime list                 styles, volume, config path
-session-chime set STYLE [--agent A]   choose a style (for all agents, or one)
-session-chime volume [0-100|up|down]  loudness
-session-chime off | on [--session ID] [all]   mute / unmute
-session-chime play [-s STYLE] [--session ID] [--attention]  hear a chime now
-session-chime attention [on|off]   the "needs you" sound
-session-chime audition [STYLE]     four random sessions in a row
-session-chime picker               open the picker page
-session-chime setup [AGENT ...]    hook up agents (default: all detected)
-session-chime remove [AGENT ...]   unhook them
-session-chime ping [--session ID]  chime now, for tools without hooks
+dingdone list                 styles, volume, config path
+dingdone set STYLE [--agent A]   choose a style (for all agents, or one)
+dingdone volume [0-100|up|down]  loudness
+dingdone off | on [--session ID] [all]   mute / unmute
+dingdone play [-s STYLE] [--session ID] [--attention]  hear a chime now
+dingdone attention [on|off]   the "needs you" sound
+dingdone audition [STYLE]     four random sessions in a row
+dingdone picker               open the picker page
+dingdone setup [AGENT ...]    hook up agents (default: all detected)
+dingdone remove [AGENT ...]   unhook them
+dingdone ping [--session ID]  chime now, for tools without hooks
 ```
 
 Plugin-only users can run the same commands with `python3` and the `chime.py` path inside
-`~/.claude/plugins/cache/claude-session-chime/`, or just use the slash commands.
+`~/.claude/plugins/cache/dingdone/`, or just use the slash commands.
 
 ## How it works
 
@@ -211,7 +219,7 @@ Plugin-only users can run the same commands with `python3` and the `chime.py` pa
 - The session id goes through FNV-1a to give a 32-bit seed for a mulberry32 PRNG. Each style draws from the PRNG to
   pick a key (pentatonic, so it always sounds consonant), the notes, and details such as detune or beat rate.
 - The sound is synthesised with plain Python (sine partials, Karplus-Strong, pitch glides), peak-normalised to your
-  volume, written to `~/.cache/claude-session-chime/` as a WAV once per session, and played from that file afterwards.
+  volume, written to `~/.cache/dingdone/` as a WAV once per session, and played from that file afterwards.
 - `docs/index.html` contains a line-for-line JavaScript port. `tests/parity.py` renders every built-in style in both
   versions and checks that the samples match.
 
@@ -224,9 +232,9 @@ Plugin-only users can run the same commands with `python3` and the `chime.py` pa
 ## Uninstall
 
 - Script install: run
-  `curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/uninstall.sh | bash`
+  `curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/uninstall.sh | bash`
   (add `-s -- --purge` to also delete your config and custom styles). This unhooks every agent.
-- Plugin: `/plugin uninstall session-chime@claude-session-chime`
+- Plugin: `/plugin uninstall dingdone@dingdone`
 
 ## Development
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# session-chime installer: works for Claude Code, Codex, Gemini CLI, Cursor and OpenCode.
+# dingdone installer: works for Claude Code, Codex, Gemini CLI, Cursor and OpenCode.
 #   ./install.sh [--style NAME] [AGENT ...]       (default: every agent found)
-#   curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- codex gemini
-# Copies the files to ~/.local/share/session-chime, adds a hook to each agent's
-# config (backups are kept as *.bak-session-chime), and links ~/.local/bin/session-chime.
+# Copies the files to ~/.local/share/dingdone, adds a hook to each agent's
+# config (backups are kept as *.bak-dingdone), and links ~/.local/bin/dingdone.
 set -euo pipefail
 
-REPO_RAW="https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main"
-DEST="${XDG_DATA_HOME:-$HOME/.local/share}/session-chime"
+REPO_RAW="https://raw.githubusercontent.com/trueoriginlabs/dingdone/main"
+DEST="${XDG_DATA_HOME:-$HOME/.local/share}/dingdone"
 BIN_DIR="$HOME/.local/bin"
 STYLE=""
 AGENTS=()
@@ -41,8 +41,7 @@ fi
 chmod +x "$DEST/chime.py"
 
 mkdir -p "$BIN_DIR"
-ln -sf "$DEST/chime.py" "$BIN_DIR/session-chime"
-ln -sf "$DEST/chime.py" "$BIN_DIR/claude-chime"   # older name, kept as an alias
+ln -sf "$DEST/chime.py" "$BIN_DIR/dingdone"
 
 echo "Hooking up agents:"
 python3 "$DEST/chime.py" setup ${AGENTS[@]+"${AGENTS[@]}"} || true
@@ -50,12 +49,12 @@ python3 "$DEST/chime.py" setup ${AGENTS[@]+"${AGENTS[@]}"} || true
 
 echo
 python3 "$DEST/chime.py" list | head -1
-case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Note: $BIN_DIR is not on your PATH; use python3 $DEST/chime.py instead of session-chime." ;; esac
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Note: $BIN_DIR is not on your PATH; use python3 $DEST/chime.py instead of dingdone." ;; esac
 cat <<MSG
 
 Installed. Restart open agent sessions so they load the hook.
-  session-chime audition         hear your style
-  session-chime picker           pick a style in the browser
-  session-chime volume 20        loudness, 0-100
+  dingdone audition         hear your style
+  dingdone picker           pick a style in the browser
+  dingdone volume 20        loudness, 0-100
   In Claude Code: /chime  /chime-off  /chime-on  /chime-volume
 MSG

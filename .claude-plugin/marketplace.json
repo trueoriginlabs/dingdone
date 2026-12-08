@@ -1,9 +1,9 @@
 {
-  "name": "claude-session-chime",
+  "name": "dingdone",
   "owner": { "name": "TrueOrigin Labs" },
   "plugins": [
     {
-      "name": "session-chime",
+      "name": "dingdone",
       "source": "./",
       "description": "Plays a gentle sound when Claude Code finishes a prompt. Each session gets its own chime."
     }
