@@ -1,6 +1,11 @@
 {
   "name": "dingdone",
-  "owner": { "name": "TrueOrigin Labs" },
+  "owner": {
+    "name": "TrueOrigin Labs"
+  },
+  "metadata": {
+    "description": "dingdone: a gentle per-session chime when Claude Code finishes or needs you."
+  },
   "plugins": [
     {
       "name": "dingdone",
