@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dingdone-chime"
+version = "2.0.0"
+description = "A gentle per-session chime when your AI coding agent is done or needs you: Claude Code, Codex, Gemini CLI, Cursor, OpenCode."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+authors = [{ name = "TrueOrigin Labs" }]
+keywords = ["claude-code", "codex", "gemini-cli", "cursor", "opencode", "hooks", "notification", "sound", "chime", "ai-agents"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio",
+  "Topic :: Software Development",
+  "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://trueoriginlabs.github.io/dingdone/"
+Repository = "https://github.com/trueoriginlabs/dingdone"
+Issues = "https://github.com/trueoriginlabs/dingdone/issues"
+
+[project.scripts]
+dingdone = "dingdone_chime.chime:main"
+
+# The repo stays flat (chime.py at the root) because the Claude Code plugin and
+# install.sh run it from there. The wheel maps the same files into a package;
+# chime.py finds commands/ and docs/ next to itself, so the layout is kept.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"chime.py" = "dingdone_chime/chime.py"
+"commands" = "dingdone_chime/commands"
+"docs/index.html" = "dingdone_chime/docs/index.html"
+"docs/CUSTOM_STYLES.md" = "dingdone_chime/docs/CUSTOM_STYLES.md"
+"examples/styles" = "dingdone_chime/examples/styles"
+
+[tool.hatch.build.targets.sdist]
+include = ["chime.py", "commands/", "docs/index.html", "docs/CUSTOM_STYLES.md", "examples/", "tests/", "README.md", "LICENSE", "pyproject.toml"]

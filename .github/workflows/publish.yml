@@ -1,0 +1,60 @@
+name: publish
+
+# Push a tag like v2.0.0 -> build -> publish to PyPI (trusted publishing, no
+# token) -> GitHub Release with the built files attached.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Tag must match pyproject and plugin.json versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          py=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          plug=$(python -c 'import json;print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          if [ "$tag" != "$py" ] || [ "$tag" != "$plug" ]; then
+            echo "::error::tag v$tag, pyproject $py, plugin.json $plug must all match"
+            exit 1
+          fi
+      - run: python tests/parity.py
+      - run: python -m pip install build && python -m build
+      - name: Smoke-test the wheel
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
+          HOME=$(mktemp -d) /tmp/v/bin/dingdone list
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist/ }
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist/ }
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist/ }
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --title "dingdone $GITHUB_REF_NAME" --generate-notes dist/*

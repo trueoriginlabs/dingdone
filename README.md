@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/social.png" alt="dingdone: Hit enter. Walk away. It'll call you back." width="100%">
+<img src="https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/docs/social.png" alt="dingdone: Hit enter. Walk away. It'll call you back." width="100%">
 
 ### Stop watching your AI think.
 
@@ -14,7 +14,7 @@ with the real agent yet. <a href="#testing-status">Help test them</a>.</sub>
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#claude-code-plugin)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-3d6b5c)](#install)
 [![Hear it](https://img.shields.io/badge/%E2%96%B6_hear_it-in_your_browser-555)](https://trueoriginlabs.github.io/dingdone/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/trueoriginlabs/dingdone/blob/main/LICENSE)
 
 </div>
 
@@ -79,6 +79,17 @@ adds the `dingdone` command to `~/.local/bin`, and backs up every config file it
 | **Cursor** | `stop` hook in `~/.cursor/hooks.json` | Stays quiet if you pressed stop yourself. No "needs you" (see below) |
 | **OpenCode** | Plugin `~/.config/opencode/plugins/dingdone.js` | |
 | **Anything else** | Run `dingdone ping` when it's done | See below |
+
+### pip / pipx
+
+dingdone is also on PyPI as `dingdone-chime` (the plain name `dingdone` belongs to an unrelated project):
+
+```bash
+pipx install dingdone-chime   # or: pip install --user dingdone-chime
+dingdone setup                # hook up every agent found (or: dingdone setup claude codex)
+```
+
+The hooks point at the installed copy, so after `pipx upgrade` or a Python upgrade, run `dingdone setup` again.
 
 ### Claude Code plugin
 
@@ -252,6 +263,7 @@ Plugin-only users can run the same commands with `python3` and the `chime.py` pa
   `curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/uninstall.sh | bash`
   (add `-s -- --purge` to also delete your config and custom styles). This unhooks every agent.
 - Plugin: `/plugin uninstall dingdone@dingdone`
+- pip / pipx: `dingdone remove`, then `pipx uninstall dingdone-chime`
 
 ## Contributing
 
@@ -265,7 +277,7 @@ ask first. Some good places to start:
 - 🐛 **Fix a bug** or [report one](https://github.com/trueoriginlabs/dingdone/issues/new/choose).
 - 💡 **Suggest an idea** in [issues](https://github.com/trueoriginlabs/dingdone/issues).
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the few ground rules (standard library only, never slow the agent down,
+[CONTRIBUTING.md](https://github.com/trueoriginlabs/dingdone/blob/main/CONTRIBUTING.md) has the few ground rules (standard library only, never slow the agent down,
 never lose anyone's config) and how to test against a throwaway `HOME`. Your AI agent can do most of the work:
 point it at CONTRIBUTING.md and describe what you want.
 

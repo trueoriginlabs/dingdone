@@ -877,7 +877,9 @@ def parse_volume(value, cfg):
     return max(0.0, min(100.0, pct)) / 100
 
 
-def main(argv):
+def main(argv=None):
+    if argv is None:  # console-script entry point (pip / pipx install)
+        argv = sys.argv[1:]
     load_custom_styles(verbose=argv[:1] in ([], ["list"], ["play"], ["audition"]))
     cfg = load_config()
     styles = list(STYLES)
