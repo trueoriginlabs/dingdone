@@ -1,0 +1,16 @@
+{
+  "description": "Play this session's chime when Claude finishes responding",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/chime.py\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
