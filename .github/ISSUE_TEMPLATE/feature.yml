@@ -1,0 +1,17 @@
+name: Idea or feature request
+description: A new sound, a new agent, or anything that would make dingdone better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: For a new agent, link its hook or plugin docs if you can.
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to open a PR for this myself

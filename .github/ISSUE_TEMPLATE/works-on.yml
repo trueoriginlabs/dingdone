@@ -1,0 +1,26 @@
+name: Test report ("works on…")
+description: Tried dingdone on an agent? Tell us whether it worked
+labels: [test-report]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Codex 0.x / Gemini CLI 0.x / Cursor 2.x / OpenCode 1.x
+    validations:
+      required: true
+  - type: checkboxes
+    id: results
+    attributes:
+      label: What worked?
+      options:
+        - label: The "done" chime plays when the agent finishes
+        - label: The "needs you" sound plays for a permission prompt
+        - label: The "needs you" sound plays when the agent asks a question
+        - label: No chime from headless / scripted runs
+        - label: Uninstall left my agent config as it was
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything odd?
+      description: Double chimes, delays, warnings from the agent, OS and audio system.

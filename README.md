@@ -8,6 +8,9 @@
 
 Works with **Claude Code** · **Codex** · **Gemini CLI** · **Cursor** · **OpenCode** · anything that can run a command
 
+<sub>Tested on Claude Code. The others are built from each agent's hook docs and should work, but haven't been tried
+with the real agent yet. <a href="#testing-status">Help test them</a>.</sub>
+
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#claude-code-plugin)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-3d6b5c)](#install)
 [![Hear it](https://img.shields.io/badge/%E2%96%B6_hear_it-in_your_browser-555)](https://trueoriginlabs.github.io/dingdone/)
@@ -99,6 +102,20 @@ aider --notifications-command "dingdone ping --agent aider"
 ```
 
 `ping` returns immediately. Without `--session`, each terminal gets its own sound.
+
+### Testing status
+
+| Agent | Status |
+|-|-|
+| **Claude Code** | ✅ Tested with the real agent: plugin and `install.sh`, done and needs-you sounds, slash commands, headless runs stay quiet |
+| **Codex** | 🧪 Should work. Built from the official hook docs and tested with simulated hook input, not with Codex itself |
+| **Gemini CLI** | 🧪 Should work. Same: docs plus simulated input, including Gemini's stripped-down hook environment |
+| **Cursor** | 🧪 Should work. Same: docs plus simulated input |
+| **OpenCode** | 🧪 Should work. The plugin was run with simulated events in Node, not inside OpenCode |
+
+If you use one of the 🧪 agents, please tell us how it went: an
+[issue](https://github.com/trueoriginlabs/dingdone/issues/new/choose) saying "works on Codex 0.x" (or what broke)
+is a real help, and a fix is even better. See [Contributing](#contributing).
 
 ## "Done" and "needs you"
 
@@ -235,6 +252,22 @@ Plugin-only users can run the same commands with `python3` and the `chime.py` pa
   `curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/dingdone/main/uninstall.sh | bash`
   (add `-s -- --purge` to also delete your config and custom styles). This unhooks every agent.
 - Plugin: `/plugin uninstall dingdone@dingdone`
+
+## Contributing
+
+**PRs are welcome from anyone**: new sounds, support for more agents, bug fixes, docs, or ideas. You don't need to
+ask first. Some good places to start:
+
+- 🎵 **Share a sound.** Made a custom style you love? Turn it into a built-in style for everyone.
+- 🧪 **Test it on your agent.** Only Claude Code has been tested for real so far. If you use Codex, Gemini CLI,
+  Cursor or OpenCode, a quick "works on version X" or "this broke" report is one of the most useful things you can do.
+- 🤖 **Add an agent.** If your agent has a hook for "turn finished" or "waiting on you", wire it up.
+- 🐛 **Fix a bug** or [report one](https://github.com/trueoriginlabs/dingdone/issues/new/choose).
+- 💡 **Suggest an idea** in [issues](https://github.com/trueoriginlabs/dingdone/issues).
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the few ground rules (standard library only, never slow the agent down,
+never lose anyone's config) and how to test against a throwaway `HOME`. Your AI agent can do most of the work:
+point it at CONTRIBUTING.md and describe what you want.
 
 ## Development
 

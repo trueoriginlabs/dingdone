@@ -1,0 +1,32 @@
+name: Bug report
+description: A chime didn't play, played twice, played when it shouldn't, or something broke
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Claude Code 2.x / Codex 0.x / Gemini CLI 0.x / Cursor / OpenCode
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install dingdone?
+      options: [Claude Code plugin, install.sh, other]
+  - type: input
+    id: os
+    attributes:
+      label: OS and audio system
+      placeholder: Ubuntu 26.04, PipeWire / macOS 16 / Windows 11
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `dingdone list` and `dingdone play`
+      render: text
