@@ -25,6 +25,7 @@ the agent finishes, you'll hear a soft little chime, and you'll know **which** s
 session has its own sound.
 
 - 🎵 **One sound per session.** Five terminals open? You can tell which one is calling by ear.
+- 🙋 **It also tells you when the agent is stuck waiting on you.** A question, a plan to approve, a permission prompt: you hear a "needs you" version of the session's sound, so the agent never sits blocked while you're away.
 - 🤝 **Every agent, one setup.** Claude Code, Codex, Gemini CLI, Cursor and OpenCode, and you can give each agent its own style.
 - 🤫 **Gentle on purpose.** Soft bells, pads and pure tones, not alarms. Comfortable in headphones all day.
 - 🚦 **11 styles,** from glass chimes and singing bowls to Japanese pedestrian-crossing chirps.
@@ -98,6 +99,21 @@ aider --notifications-command "session-chime ping --agent aider"
 ```
 
 `ping` returns immediately. Without `--session`, each terminal gets its own sound.
+
+## "Done" and "needs you"
+
+There are two sounds per session, so you know whether to come back now or just eventually:
+
+| You hear | It means | When (Claude Code) |
+|-|-|-|
+| The session's chime | **Done.** The agent finished its turn | When the turn ends (`Stop`) |
+| The same chime, a fourth higher, twice ("ding-ding") | **Needs you.** It's waiting on you mid-task | As soon as Claude asks you a question (`AskUserQuestion`) or wants a plan approved (`ExitPlanMode`); or when a permission prompt or MCP form has waited about 6 s without you typing (`Notification`) |
+
+The permission-prompt timing is Claude Code's own: it only fires when you seem to be away, so you don't get a sound
+for prompts you are already answering. You get at most one "needs you" sound per wait. Turn it off with
+`session-chime attention off`, and hear it with `session-chime play --attention`.
+
+For the other agents, the "needs you" sound isn't hooked up yet; you get the "done" chime.
 
 ## Turning it on and off, and volume
 
@@ -174,7 +190,8 @@ session-chime list                 styles, volume, config path
 session-chime set STYLE [--agent A]   choose a style (for all agents, or one)
 session-chime volume [0-100|up|down]  loudness
 session-chime off | on [--session ID] [all]   mute / unmute
-session-chime play [-s STYLE] [--session ID]  hear a chime now
+session-chime play [-s STYLE] [--session ID] [--attention]  hear a chime now
+session-chime attention [on|off]   the "needs you" sound
 session-chime audition [STYLE]     four random sessions in a row
 session-chime picker               open the picker page
 session-chime setup [AGENT ...]    hook up agents (default: all detected)
@@ -187,7 +204,7 @@ Plugin-only users can run the same commands with `python3` and the `chime.py` pa
 
 ## How it works
 
-- Each agent runs the hook when it finishes a turn and passes JSON that identifies the session (`session_id`,
+- Each agent runs the hook when it finishes a turn (and, in Claude Code, when it starts waiting on you) and passes JSON that identifies the session (`session_id`,
   Cursor's `conversation_id`, OpenCode's `sessionID`).
 - `chime.py hook` reads that, returns silently if the session is headless or muted, and otherwise forks into the
   background straight away, so the agent is never kept waiting (it returns in about 40 ms).

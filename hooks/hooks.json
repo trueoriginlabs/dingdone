@@ -1,5 +1,5 @@
 {
-  "description": "Play this session's chime when Claude finishes responding",
+  "description": "Play this session's chime when Claude finishes, and a 'needs you' variant when it is waiting on you",
   "hooks": {
     "Stop": [
       {
@@ -7,6 +7,30 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/chime.py\" hook --agent claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion|ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/chime.py\" hook --agent claude --kind attention",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/chime.py\" hook --agent claude --kind attention",
             "timeout": 5
           }
         ]

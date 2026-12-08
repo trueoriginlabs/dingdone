@@ -10,6 +10,7 @@ tell sessions apart by ear.
     chime.py remove [AGENT ...]      undo setup
     chime.py hook [--agent NAME]     hook entry point (reads the agent's hook JSON)
     chime.py ping [--session ID]     chime now, for tools without hooks
+    chime.py attention [on|off]      the "needs you" sound (questions, permission prompts)
     chime.py list                    styles and current settings
     chime.py set STYLE [--agent A]   choose a style (optionally per agent)
     chime.py volume [0-100|up|down]  show or change loudness
@@ -46,7 +47,7 @@ SR = 48000
 VERSION = "v1"  # bump when built-in synthesis changes; invalidates cached WAVs
 M32 = 0xFFFFFFFF
 TAU = 2 * math.pi
-DEFAULTS = {"style": "glass", "gain": 0.35, "enabled": True, "agents": {}}
+DEFAULTS = {"style": "glass", "gain": 0.35, "enabled": True, "attention": True, "agents": {}}
 AGENTS = ("claude", "codex", "gemini", "cursor", "opencode")
 
 
@@ -351,6 +352,29 @@ def render(style, session_id, gain):
     return out
 
 
+def attention_variant(buf):
+    """The "needs you" sound: the session's own chime, a fourth higher, played
+    twice (ding-ding). Same identity as the session's chime, clearly different
+    from "finished"."""
+    ratio = 2 ** (5 / 12)
+    n = int(len(buf) / ratio)
+    up = []
+    for i in range(n):
+        x = i * ratio
+        j = int(x)
+        a = buf[j]
+        b = buf[j + 1] if j + 1 < len(buf) else 0.0
+        up.append(a + (b - a) * (x - j))
+    off = int(0.2 * SR)
+    out = [0.0] * (n + off)
+    for i, v in enumerate(up):
+        out[i] += v
+        out[i + off] += 0.75 * v
+    want = max(abs(x) for x in buf) or 1.0
+    got = max(abs(x) for x in out) or 1.0
+    return [v * want / got for v in out]
+
+
 
 
 BUILTIN_STYLES = frozenset(STYLES)
@@ -470,24 +494,26 @@ def style_for(cfg, agent):
     return s if s in STYLES else cfg["style"]
 
 
-def chime_path(style, session_id, gain):
+def chime_path(style, session_id, gain, attention=False):
     """Rendered WAV for this style+session, cached. A custom style that fails to
     render falls back to the default style rather than staying silent."""
     try:
-        return _chime_path(style, session_id, gain)
+        return _chime_path(style, session_id, gain, attention)
     except Exception:
         if style in BUILTIN_STYLES:
             raise
-        return _chime_path(DEFAULTS["style"], session_id, gain)
+        return _chime_path(DEFAULTS["style"], session_id, gain, attention)
 
 
-def _chime_path(style, session_id, gain):
+def _chime_path(style, session_id, gain, attention):
     os.makedirs(CACHE, exist_ok=True)
     ver = f"c{CUSTOM_MTIME[style]}" if style in CUSTOM_MTIME else VERSION
-    tag = f"{style}-{fnv1a(session_id):08x}-{int(gain * 1000)}-{ver}.wav"
+    kind = "-attn" if attention else ""
+    tag = f"{style}{kind}-{fnv1a(session_id):08x}-{int(gain * 1000)}-{ver}.wav"
     path = os.path.join(CACHE, tag)
     if not os.path.exists(path):
-        write_wav(path, render(style, session_id, gain))
+        samples = render(style, session_id, gain)
+        write_wav(path, attention_variant(samples) if attention else samples)
     return path
 
 
@@ -527,7 +553,8 @@ def volume_pct(cfg):
 
 
 def status_text(cfg, session_id):
-    lines = [f"style {cfg['style']}, volume {volume_pct(cfg)}%"]
+    lines = [f"style {cfg['style']}, volume {volume_pct(cfg)}%, "
+             f"needs-you sound {'on' if cfg['attention'] else 'off'}"]
     if not cfg["enabled"]:
         lines.append("chime is OFF for all sessions (/chime-on all to turn it back on)")
     elif session_id and session_muted(session_id):
@@ -580,12 +607,14 @@ def fallback_session():
     return "default"
 
 
-def fire(cfg, session_id, agent, detach=True):
+def fire(cfg, session_id, agent, detach=True, attention=False):
     if not cfg["enabled"] or session_muted(session_id) or not interactive_session(agent):
+        return 0
+    if attention and (not cfg["attention"] or _recently_alerted(session_id)):
         return 0
     style = style_for(cfg, agent)
     if not detach or not hasattr(os, "fork"):
-        play(chime_path(style, session_id, cfg["gain"]))
+        play(chime_path(style, session_id, cfg["gain"], attention))
         return 0
     if os.fork() > 0:  # return at once; never keep the agent waiting
         return 0
@@ -594,13 +623,28 @@ def fire(cfg, session_id, agent, detach=True):
     for fd in (0, 1, 2):
         os.dup2(devnull, fd)
     try:
-        play(chime_path(style, session_id, cfg["gain"]))
+        play(chime_path(style, session_id, cfg["gain"], attention))
         prune_mutes()
     finally:
         os._exit(0)
 
 
-def run_hook(cfg, agent):
+def _recently_alerted(session_id, window=15.0):
+    """One "needs you" sound per wait: a question can raise both the tool hook and
+    the permission notification, seconds apart."""
+    import time
+    os.makedirs(CACHE, exist_ok=True)
+    stamp = os.path.join(CACHE, "attn-" + os.path.basename(_mute_file(session_id)))
+    try:
+        if time.time() - os.path.getmtime(stamp) < window:
+            return True
+    except OSError:
+        pass
+    open(stamp, "w").close()
+    return False
+
+
+def run_hook(cfg, agent, kind="done"):
     payload = {}
     if not sys.stdin.isatty():
         try:
@@ -609,7 +653,7 @@ def run_hook(cfg, agent):
             payload = {}
     if agent == "cursor" and isinstance(payload, dict) and payload.get("status") == "aborted":
         return 0  # you pressed stop, so you are already looking
-    return fire(cfg, session_from(payload) or "unknown", agent)
+    return fire(cfg, session_from(payload) or "unknown", agent, attention=kind == "attention")
 
 
 # ---------------------------------------------------------------- agent setup
@@ -705,8 +749,19 @@ def _set_event(data, event, entry):
             data.pop("hooks", None)
 
 
-def _command(agent):
-    return f'python3 "{os.path.abspath(__file__)}" hook --agent {agent}'
+# Claude Code: finished (Stop), and "needs you": a question or plan approval
+# (PreToolUse on those tools, immediate) or a permission / MCP prompt that has
+# waited about 6 s without you typing (Notification).
+CLAUDE_EVENTS = (
+    ("Stop", None, "done"),
+    ("PreToolUse", "AskUserQuestion|ExitPlanMode", "attention"),
+    ("Notification", "permission_prompt|elicitation_dialog|elicitation_url_dialog", "attention"),
+)
+
+
+def _command(agent, kind="done"):
+    extra = " --kind attention" if kind == "attention" else ""
+    return f'python3 "{os.path.abspath(__file__)}" hook --agent {agent}{extra}'
 
 
 def setup_agent(agent, install):
@@ -714,10 +769,14 @@ def setup_agent(agent, install):
     if agent == "claude":
         def mutate(d):
             if install and any(k.startswith("session-chime@") and v for k, v in d.get("enabledPlugins", {}).items()):
-                _set_event(d, "Stop", None)
+                for event, _, _ in CLAUDE_EVENTS:
+                    _set_event(d, event, None)
                 return "plugin already installed; using that"
-            _set_event(d, "Stop", {"hooks": [{"type": "command", "command": _command(agent), "timeout": 5}]}
-                       if install else None)
+            for event, matcher, kind in CLAUDE_EVENTS:
+                entry = {"hooks": [{"type": "command", "command": _command(agent, kind), "timeout": 5}]}
+                if matcher:
+                    entry = {"matcher": matcher, **entry}
+                _set_event(d, event, entry if install else None)
         msg = _edit_json(path, mutate)
         msg += "; " + _claude_commands(os.path.dirname(path), install and "plugin" not in msg)
         return msg
@@ -811,6 +870,10 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("hook", help="hook entry point (reads hook JSON on stdin)")
     p.add_argument("--agent", default="claude", choices=AGENTS)
+    p.add_argument("--kind", default="done", choices=["done", "attention"],
+                   help='"attention" plays the "needs you" variant')
+    p = sub.add_parser("attention", help='turn the "needs you" sound on or off')
+    p.add_argument("state", nargs="?", choices=["on", "off"])
     p = sub.add_parser("ping", help="chime now, detached (for tools without hooks)")
     p.add_argument("--agent", default="other")
     p.add_argument("--session", help="session id (default: this terminal)")
@@ -834,6 +897,7 @@ def main(argv):
     p.add_argument("style", nargs="?", choices=styles)
     p = sub.add_parser("play", help="play a chime now")
     p.add_argument("-s", "--style", choices=styles)
+    p.add_argument("--attention", action="store_true", help='play the "needs you" variant')
     p.add_argument("--session", default="preview")
     p = sub.add_parser("audition", help="play four random sessions of a style")
     p.add_argument("style", nargs="?", choices=styles)
@@ -841,7 +905,13 @@ def main(argv):
     args = ap.parse_args(argv)
 
     if args.cmd == "hook":
-        return run_hook(cfg, args.agent)
+        return run_hook(cfg, args.agent, args.kind)
+    if args.cmd == "attention":
+        if args.state:
+            cfg["attention"] = args.state == "on"
+            save_config(cfg)
+        print('"needs you" sound is ' + ("on" if cfg["attention"] else "off"))
+        return 0
     if args.cmd == "ping":
         return fire(cfg, args.session or fallback_session(), args.agent)
     if args.cmd in ("setup", "remove"):
@@ -899,7 +969,7 @@ def main(argv):
         print(status_text(cfg, args.session))
         return 0
     elif args.cmd == "play":
-        if not play(chime_path(args.style or cfg["style"], args.session, cfg["gain"])):
+        if not play(chime_path(args.style or cfg["style"], args.session, cfg["gain"], args.attention)):
             print(f"no audio player found (tried {', '.join(c[0] for c in PLAYERS)})", file=sys.stderr)
             return 1
         return 0
