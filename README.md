@@ -54,6 +54,25 @@ Restart any open Claude Code sessions (or open `/hooks`) so they pick up the new
 
 > Use only one of the two options. If you install both, you will hear two chimes.
 
+## Turning it on and off
+
+Slash commands, inside Claude Code (both install options):
+
+| Command | Effect |
+|-|-|
+| `/chime-off` | Mute this session only. Other sessions keep chiming |
+| `/chime-on` | Unmute this session |
+| `/chime-off all` / `/chime-on all` | Mute / unmute every session |
+| `/chime` | Show the style and whether this session is muted |
+| `/chime glass` | Switch style (for all sessions) |
+
+With the plugin, the commands may show up as `/session-chime:chime-off` and so on; typing `/chime-off` finds them.
+A muted session stays muted if you resume it. Mutes older than 30 days are cleaned up automatically.
+
+Only sessions you are sitting at make a sound. `claude -p`, Agent SDK runs and other headless sessions stay silent
+(the hook checks `CLAUDE_CODE_SESSION_ATTENDED` and `CLAUDE_CODE_ENTRYPOINT`), and subagents never trigger it. Set
+`CLAUDE_CHIME_ALWAYS=1` if you want headless runs to chime too.
+
 ## Choosing a sound
 
 Open the [picker](https://trueoriginlabs.github.io/claude-session-chime/) (or run `claude-chime picker` for the
@@ -90,7 +109,9 @@ clone of this repo; it reads the same config.
 claude-chime list              styles, current setting, config path
 claude-chime set musicbox      choose a style
 claude-chime gain 0.2          loudness, 0.02-1.0 (default 0.35)
-claude-chime off | on          mute / unmute
+claude-chime off | on          mute / unmute every session
+claude-chime off --session ID  mute one session (this is what /chime-off runs)
+claude-chime status --session ID   is this session muted?
 claude-chime play              hear your current style
 claude-chime play -s bowl --session my-id     hear a given session's chime
 claude-chime picker            open the picker page locally
@@ -101,7 +122,7 @@ claude-chime picker            open the picker page locally
 ## How it works
 
 - Claude Code runs the `Stop` hook each time it finishes responding, and passes JSON that includes `session_id`.
-- `chime.py hook` reads that JSON and forks into the background straight away, so Claude is never kept waiting
+- `chime.py hook` reads that JSON, returns silently if the session is headless or muted, and otherwise forks into the background straight away, so Claude is never kept waiting
   (it returns in about 40 ms).
 - The session id goes through FNV-1a to give a 32-bit seed for a mulberry32 PRNG. Each style draws from the PRNG to
   pick a key (pentatonic, so it always sounds consonant), the notes, and details such as detune or beat rate.

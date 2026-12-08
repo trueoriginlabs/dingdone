@@ -8,7 +8,9 @@ picks the key, notes and timbre. The chime stays the same for the whole session.
     chime.py list               list styles, marking the current one
     chime.py set STYLE          choose a style   (e.g. chime.py set glass)
     chime.py gain 0.25          loudness, 0.02-1.0 (default 0.35)
-    chime.py off | on           mute / unmute
+    chime.py off | on           mute / unmute every session
+    chime.py off --session ID   mute one session (what /chime-off does)
+    chime.py status [--session ID] [STYLE]   show state; with STYLE, also set it
     chime.py play [-s STYLE] [--session ID]   hear a chime now
     chime.py picker             open the style picker in your browser
 
@@ -33,6 +35,7 @@ _XDG_CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config
 _XDG_CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
 CONFIG = os.path.join(_XDG_CONFIG, "claude-session-chime", "config.json")
 CACHE = os.path.join(_XDG_CACHE, "claude-session-chime")
+MUTED = os.path.join(os.path.dirname(CONFIG), "muted-sessions")
 SR = 48000
 VERSION = "v1"  # bump when synthesis changes; invalidates cached WAVs
 M32 = 0xFFFFFFFF
@@ -399,13 +402,70 @@ def chime_path(style, session_id, gain):
     return path
 
 
+def _mute_file(session_id):
+    safe = "".join(c for c in session_id if c.isalnum() or c in "-_")[:128]
+    return os.path.join(MUTED, safe or f"{fnv1a(session_id):08x}")
+
+
+def session_muted(session_id):
+    return os.path.exists(_mute_file(session_id))
+
+
+def set_session_muted(session_id, muted):
+    path = _mute_file(session_id)
+    if muted:
+        os.makedirs(MUTED, exist_ok=True)
+        open(path, "w").close()
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def prune_mutes(max_age_days=30):
+    try:
+        import time
+        cutoff = time.time() - max_age_days * 86400
+        for name in os.listdir(MUTED):
+            path = os.path.join(MUTED, name)
+            if os.path.getmtime(path) < cutoff:
+                os.remove(path)
+    except OSError:
+        pass
+
+
+def status_text(cfg, session_id):
+    lines = [f"style {cfg['style']}, gain {cfg['gain']}"]
+    if not cfg["enabled"]:
+        lines.append("chime is OFF for all sessions (/chime-on all to turn it back on)")
+    elif session_id and session_muted(session_id):
+        lines.append("chime is OFF for this session (/chime-on to unmute)")
+    else:
+        lines.append("chime is ON" + (" for this session" if session_id else ""))
+    return "\n".join(lines)
+
+
+def interactive_session():
+    """True for a session a person is sitting at. `claude -p`, the Agent SDK and
+    other headless runs set CLAUDE_CODE_SESSION_ATTENDED=0 and an sdk-*
+    CLAUDE_CODE_ENTRYPOINT; those should stay silent. (Subagents never fire
+    the Stop hook; they have SubagentStop.)"""
+    if os.environ.get("CLAUDE_CHIME_ALWAYS") == "1":
+        return True
+    attended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED")
+    if attended is not None:
+        return attended == "1"
+    entry = os.environ.get("CLAUDE_CODE_ENTRYPOINT")
+    if entry is not None:
+        return entry == "cli"
+    return True
+
+
 def run_hook(cfg):
     """Read the hook JSON, detach, and return at once so Claude is never blocked."""
     try:
         session_id = json.load(sys.stdin).get("session_id") or "unknown"
     except (ValueError, AttributeError):
         session_id = "unknown"
-    if not cfg["enabled"]:
+    if not cfg["enabled"] or session_muted(session_id) or not interactive_session():
         return 0
     if not hasattr(os, "fork"):  # Windows: no fork, play in the foreground (short)
         play_win(chime_path(cfg["style"], session_id, cfg["gain"]))
@@ -418,6 +478,7 @@ def run_hook(cfg):
         os.dup2(devnull, fd)
     try:
         play(chime_path(cfg["style"], session_id, cfg["gain"]))
+        prune_mutes()
     finally:
         os._exit(0)
 
@@ -448,8 +509,13 @@ def main(argv):
     p_set.add_argument("style", choices=list(STYLES))
     p_gain = sub.add_parser("gain", help="set loudness (0.02-1.0)")
     p_gain.add_argument("value", type=float)
-    sub.add_parser("on", help="unmute")
-    sub.add_parser("off", help="mute")
+    for name, verb in (("on", "unmute"), ("off", "mute")):
+        p = sub.add_parser(name, help=f"{verb} every session, or one with --session")
+        p.add_argument("--session", help=f"{verb} only this session id")
+        p.add_argument("scope", nargs="?", choices=["all"], help=f"{verb} every session even if --session is given")
+    p_status = sub.add_parser("status", help="show state (optionally set a style first)")
+    p_status.add_argument("--session", help="session id to report on")
+    p_status.add_argument("style", nargs="?", choices=list(STYLES))
     p_play = sub.add_parser("play", help="play a chime now")
     p_play.add_argument("-s", "--style", choices=list(STYLES))
     p_play.add_argument("--session", default="preview", help="session id to hash")
@@ -469,7 +535,26 @@ def main(argv):
     elif args.cmd == "gain":
         cfg["gain"] = max(0.02, min(1.0, args.value))
     elif args.cmd in ("on", "off"):
+        if args.session and args.scope != "all":
+            set_session_muted(args.session, args.cmd == "off")
+            if args.cmd == "off":
+                print("Chime muted for this session. /chime-on turns it back on.")
+            else:
+                print("Chime on for this session." + (
+                    "" if cfg["enabled"] else " It is still off for all sessions: /chime-on all."))
+            return 0
         cfg["enabled"] = args.cmd == "on"
+        if args.cmd == "on" and args.session:
+            set_session_muted(args.session, False)
+        save_config(cfg)
+        print("Chime " + ("on" if cfg["enabled"] else "muted") + " for all sessions.")
+        return 0
+    elif args.cmd == "status":
+        if args.style:
+            cfg["style"] = args.style
+            save_config(cfg)
+        print(status_text(cfg, args.session))
+        return 0
     elif args.cmd == "play":
         path = chime_path(args.style or cfg["style"], args.session, cfg["gain"])
         if not (play(path) if hasattr(os, "fork") else play_win(path)):

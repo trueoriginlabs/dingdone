@@ -3,7 +3,8 @@
 #   ./install.sh [--style NAME]
 #   curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/install.sh | bash
 # Copies the chime into ~/.claude/session-chime, adds a Stop hook to
-# ~/.claude/settings.json (a backup is kept), and links ~/.local/bin/claude-chime.
+# ~/.claude/settings.json (a backup is kept), installs the /chime, /chime-on and
+# /chime-off slash commands, and links ~/.local/bin/claude-chime.
 set -euo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main"
@@ -28,16 +29,22 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/chime.py
   SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-mkdir -p "$DEST/docs"
+FILES="chime.py docs/index.html commands/chime.md commands/chime-on.md commands/chime-off.md"
+mkdir -p "$DEST/docs" "$DEST/commands"
 if [ -n "$SRC" ]; then
-  cp "$SRC/chime.py" "$DEST/chime.py"
-  cp "$SRC/docs/index.html" "$DEST/docs/index.html"
+  for f in $FILES; do cp "$SRC/$f" "$DEST/$f"; done
 else
   echo "downloading from $REPO_RAW"
-  curl -fsSL "$REPO_RAW/chime.py" -o "$DEST/chime.py"
-  curl -fsSL "$REPO_RAW/docs/index.html" -o "$DEST/docs/index.html"
+  for f in $FILES; do curl -fsSL "$REPO_RAW/$f" -o "$DEST/$f"; done
 fi
 chmod +x "$DEST/chime.py"
+
+# Slash commands: same files the plugin ships, with the plugin path filled in.
+mkdir -p "$CLAUDE_DIR/commands"
+for c in chime chime-on chime-off; do
+  sed "s|\${CLAUDE_PLUGIN_ROOT}|$DEST|g" "$DEST/commands/$c.md" > "$CLAUDE_DIR/commands/$c.md"
+done
+rm -rf "$DEST/commands"
 
 # Add the Stop hook (idempotent: replaces any earlier session-chime entry).
 python3 - "$SETTINGS" "$DEST/chime.py" <<'PY'
@@ -68,6 +75,7 @@ echo "Installed claude-session-chime."
 python3 "$DEST/chime.py" list
 echo
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Note: $BIN_DIR is not on your PATH; use python3 $DEST/chime.py instead of claude-chime." ;; esac
+echo "In Claude Code:   /chime-off  /chime-on  /chime [style]   (this session; add 'all' for every session)"
 echo "Try it:          claude-chime play"
 echo "Pick a style:    claude-chime picker   (or claude-chime set <style>)"
 echo "Restart open Claude Code sessions (or open /hooks) to pick up the hook."

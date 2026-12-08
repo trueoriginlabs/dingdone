@@ -26,6 +26,10 @@ if stop != hooks.get("Stop", []):
     print("removed Stop hook from", settings)
 PY
 fi
+for c in chime chime-on chime-off; do
+  f="$CLAUDE_DIR/commands/$c.md"
+  [ -f "$f" ] && grep -q "session-chime/chime.py" "$f" && rm -f "$f"
+done
 rm -rf "$CLAUDE_DIR/session-chime" "${XDG_CACHE_HOME:-$HOME/.cache}/claude-session-chime"
 [ -L "$HOME/.local/bin/claude-chime" ] && rm -f "$HOME/.local/bin/claude-chime"
 if [ "${1:-}" = "--purge" ]; then rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/claude-session-chime"; fi

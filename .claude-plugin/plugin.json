@@ -1,6 +1,6 @@
 {
   "name": "session-chime",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Plays a gentle sound when Claude Code finishes a prompt. Each session gets its own chime, derived from a hash of its session id.",
   "author": { "name": "TrueOrigin Labs" },
   "homepage": "https://trueoriginlabs.github.io/claude-session-chime/",
