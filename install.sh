@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# claude-session-chime installer (for setups without the plugin system).
-#   ./install.sh [--style NAME]
+# session-chime installer: works for Claude Code, Codex, Gemini CLI, Cursor and OpenCode.
+#   ./install.sh [--style NAME] [AGENT ...]       (default: every agent found)
 #   curl -fsSL https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main/install.sh | bash
-# Copies the chime into ~/.claude/session-chime, adds a Stop hook to
-# ~/.claude/settings.json (a backup is kept), installs the /chime, /chime-on and
-# /chime-off slash commands, and links ~/.local/bin/claude-chime.
+#   curl -fsSL .../install.sh | bash -s -- codex gemini
+# Copies the files to ~/.local/share/session-chime, adds a hook to each agent's
+# config (backups are kept as *.bak-session-chime), and links ~/.local/bin/session-chime.
 set -euo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/trueoriginlabs/claude-session-chime/main"
-CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-DEST="$CLAUDE_DIR/session-chime"
-SETTINGS="$CLAUDE_DIR/settings.json"
+DEST="${XDG_DATA_HOME:-$HOME/.local/share}/session-chime"
 BIN_DIR="$HOME/.local/bin"
 STYLE=""
+AGENTS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --style) STYLE="${2:?--style needs a value}"; shift 2 ;;
-    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
-    *) echo "unknown option: $1" >&2; exit 1 ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 1 ;;
+    *) AGENTS+=("$1"); shift ;;
   esac
 done
 
@@ -29,8 +29,9 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/chime.py
   SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-FILES="chime.py docs/index.html commands/chime.md commands/chime-on.md commands/chime-off.md"
-mkdir -p "$DEST/docs" "$DEST/commands"
+FILES="chime.py docs/index.html docs/CUSTOM_STYLES.md examples/styles/rain.py
+       commands/chime.md commands/chime-on.md commands/chime-off.md commands/chime-volume.md"
+mkdir -p "$DEST/docs" "$DEST/commands" "$DEST/examples/styles"
 if [ -n "$SRC" ]; then
   for f in $FILES; do cp "$SRC/$f" "$DEST/$f"; done
 else
@@ -39,43 +40,22 @@ else
 fi
 chmod +x "$DEST/chime.py"
 
-# Slash commands: same files the plugin ships, with the plugin path filled in.
-mkdir -p "$CLAUDE_DIR/commands"
-for c in chime chime-on chime-off; do
-  sed "s|\${CLAUDE_PLUGIN_ROOT}|$DEST|g" "$DEST/commands/$c.md" > "$CLAUDE_DIR/commands/$c.md"
-done
-rm -rf "$DEST/commands"
-
-# Add the Stop hook (idempotent: replaces any earlier session-chime entry).
-python3 - "$SETTINGS" "$DEST/chime.py" <<'PY'
-import json, os, shutil, sys
-settings, script = sys.argv[1], sys.argv[2]
-data = {}
-if os.path.exists(settings):
-    with open(settings) as f:
-        data = json.load(f)
-    shutil.copy2(settings, settings + ".bak-session-chime")
-hooks = data.setdefault("hooks", {})
-stop = [g for g in hooks.get("Stop", [])
-        if not any("session-chime" in h.get("command", "") for h in g.get("hooks", []))]
-stop.append({"hooks": [{"type": "command", "command": f'python3 "{script}" hook', "timeout": 5}]})
-hooks["Stop"] = stop
-os.makedirs(os.path.dirname(settings), exist_ok=True)
-with open(settings, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PY
-
 mkdir -p "$BIN_DIR"
-ln -sf "$DEST/chime.py" "$BIN_DIR/claude-chime"
+ln -sf "$DEST/chime.py" "$BIN_DIR/session-chime"
+ln -sf "$DEST/chime.py" "$BIN_DIR/claude-chime"   # older name, kept as an alias
+
+echo "Hooking up agents:"
+python3 "$DEST/chime.py" setup ${AGENTS[@]+"${AGENTS[@]}"} || true
 [ -n "$STYLE" ] && python3 "$DEST/chime.py" set "$STYLE" >/dev/null
 
 echo
-echo "Installed claude-session-chime."
-python3 "$DEST/chime.py" list
-echo
-case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Note: $BIN_DIR is not on your PATH; use python3 $DEST/chime.py instead of claude-chime." ;; esac
-echo "In Claude Code:   /chime-off  /chime-on  /chime [style]   (this session; add 'all' for every session)"
-echo "Try it:          claude-chime play"
-echo "Pick a style:    claude-chime picker   (or claude-chime set <style>)"
-echo "Restart open Claude Code sessions (or open /hooks) to pick up the hook."
+python3 "$DEST/chime.py" list | head -1
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Note: $BIN_DIR is not on your PATH; use python3 $DEST/chime.py instead of session-chime." ;; esac
+cat <<MSG
+
+Installed. Restart open agent sessions so they load the hook.
+  session-chime audition         hear your style
+  session-chime picker           pick a style in the browser
+  session-chime volume 20        loudness, 0-100
+  In Claude Code: /chime  /chime-off  /chime-on  /chime-volume
+MSG

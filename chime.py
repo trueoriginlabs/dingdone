@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""claude-session-chime: a gentle sound when Claude Code finishes a prompt.
+"""session-chime: a gentle sound when your AI coding agent finishes a turn.
 
-Every session gets its own chime: the session id is hashed, and the hash
-picks the key, notes and timbre. The chime stays the same for the whole session.
+Works with Claude Code, Codex, Gemini CLI, Cursor, OpenCode, and anything else
+that can run a command when it is done. Every session gets its own chime: the
+session id is hashed, and the hash picks the key, notes and timbre, so you can
+tell sessions apart by ear.
 
-    chime.py hook               Stop-hook entry point (reads hook JSON on stdin)
-    chime.py list               list styles, marking the current one
-    chime.py set STYLE          choose a style   (e.g. chime.py set glass)
-    chime.py gain 0.25          loudness, 0.02-1.0 (default 0.35)
-    chime.py off | on           mute / unmute every session
-    chime.py off --session ID   mute one session (what /chime-off does)
-    chime.py status [--session ID] [STYLE]   show state; with STYLE, also set it
-    chime.py play [-s STYLE] [--session ID]   hear a chime now
-    chime.py picker             open the style picker in your browser
+    chime.py setup [AGENT ...]       wire up hooks (default: every agent found)
+    chime.py remove [AGENT ...]      undo setup
+    chime.py hook [--agent NAME]     hook entry point (reads the agent's hook JSON)
+    chime.py ping [--session ID]     chime now, for tools without hooks
+    chime.py list                    styles and current settings
+    chime.py set STYLE [--agent A]   choose a style (optionally per agent)
+    chime.py volume [0-100|up|down]  show or change loudness
+    chime.py off | on [--session ID] [all]   mute / unmute
+    chime.py play [-s STYLE] [--session ID]  hear a chime now
+    chime.py audition STYLE          play four random sessions of a style
+    chime.py picker                  open the style picker in a browser
 
-Config: $XDG_CONFIG_HOME/claude-session-chime/config.json (~/.config/...)
-Cache:  $XDG_CACHE_HOME/claude-session-chime/ (rendered WAVs)
+Config:        $XDG_CONFIG_HOME/claude-session-chime/config.json (~/.config/...)
+Custom styles: $XDG_CONFIG_HOME/claude-session-chime/styles/*.py (see docs/CUSTOM_STYLES.md)
+Cache:         $XDG_CACHE_HOME/claude-session-chime/ (rendered WAVs)
 
-Only the Python standard library is used. The synthesis is mirrored 1:1 in
-docs/index.html (same hash, PRNG and draw order), so the picker plays exactly
-what the hook plays. tests/parity.py checks this.
+Only the Python standard library is used. The built-in synthesis is mirrored 1:1
+in docs/index.html (same hash, PRNG and draw order); tests/parity.py checks it.
 """
 import argparse
 import json
@@ -33,14 +37,18 @@ import wave
 HERE = os.path.dirname(os.path.abspath(__file__))
 _XDG_CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 _XDG_CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-CONFIG = os.path.join(_XDG_CONFIG, "claude-session-chime", "config.json")
+CONFIG_DIR = os.path.join(_XDG_CONFIG, "claude-session-chime")
+CONFIG = os.path.join(CONFIG_DIR, "config.json")
+STYLE_DIR = os.path.join(CONFIG_DIR, "styles")
+MUTED = os.path.join(CONFIG_DIR, "muted-sessions")
 CACHE = os.path.join(_XDG_CACHE, "claude-session-chime")
-MUTED = os.path.join(os.path.dirname(CONFIG), "muted-sessions")
 SR = 48000
-VERSION = "v1"  # bump when synthesis changes; invalidates cached WAVs
+VERSION = "v1"  # bump when built-in synthesis changes; invalidates cached WAVs
 M32 = 0xFFFFFFFF
 TAU = 2 * math.pi
-DEFAULTS = {"style": "glass", "gain": 0.35, "enabled": True}
+DEFAULTS = {"style": "glass", "gain": 0.35, "enabled": True, "agents": {}}
+AGENTS = ("claude", "codex", "gemini", "cursor", "opencode")
+
 
 
 # ---------------------------------------------------------------- hashing / rng
@@ -343,6 +351,43 @@ def render(style, session_id, gain):
     return out
 
 
+
+
+BUILTIN_STYLES = frozenset(STYLES)
+
+
+# ---------------------------------------------------------------- custom styles
+def load_custom_styles(verbose=False):
+    """Load ~/.config/claude-session-chime/styles/*.py. Each file defines
+    render(r) -> list of floats at SR (or (list, trim)) and may set DESCRIPTION.
+    The building blocks below are pre-imported into each file's namespace."""
+    try:
+        names = sorted(f for f in os.listdir(STYLE_DIR) if f.endswith(".py"))
+    except OSError:
+        return
+    helpers = {"SR": SR, "TAU": TAU, "math": math, "pick": pick, "mtof": mtof, "scale": scale,
+               "step_from": step_from, "tone": tone, "glide": glide, "ks_pluck": ks_pluck,
+               "zeros": lambda sec: [0.0] * int(sec * SR), "PENT": PENT}
+    for fname in names:
+        name = fname[:-3]
+        path = os.path.join(STYLE_DIR, fname)
+        ns = dict(helpers, __file__=path, __name__=f"chime_style_{name}")
+        try:
+            with open(path) as f:
+                exec(compile(f.read(), path, "exec"), ns)
+            fn = ns["render"]
+        except Exception as e:  # a broken custom style must never break the hook
+            if verbose:
+                print(f"custom style {fname}: {type(e).__name__}: {e}", file=sys.stderr)
+            continue
+        STYLES[name] = (fn, "(custom) " + str(ns.get("DESCRIPTION", "your own style")))
+        CUSTOM_MTIME[name] = int(os.path.getmtime(path))
+
+
+CUSTOM_MTIME = {}
+
+
+# ---------------------------------------------------------------- audio out
 def write_wav(path, samples):
     tmp = f"{path}.{os.getpid()}.tmp"
     with wave.open(tmp, "wb") as w:
@@ -356,20 +401,42 @@ def write_wav(path, samples):
 
 
 PLAYERS = (["pw-play"], ["paplay"], ["afplay"], ["aplay", "-q"])
+_EXTRA_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+
+
+def _audio_env():
+    # Some agents run hooks with a stripped environment; the desktop audio
+    # server is found through XDG_RUNTIME_DIR on Linux.
+    env = dict(os.environ)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + _EXTRA_PATH
+    if sys.platform.startswith("linux") and not env.get("XDG_RUNTIME_DIR"):
+        run = f"/run/user/{os.getuid()}"
+        if os.path.isdir(run):
+            env["XDG_RUNTIME_DIR"] = run
+    return env
 
 
 def play(path):
+    if not hasattr(os, "fork"):
+        try:
+            import winsound
+            winsound.PlaySound(path, winsound.SND_FILENAME)
+            return True
+        except Exception:
+            return False
+    env = _audio_env()
     for cmd in PLAYERS:
-        if shutil.which(cmd[0]):
-            subprocess.run(cmd + [path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=10)
+        exe = shutil.which(cmd[0], path=env["PATH"])
+        if exe:
+            subprocess.run([exe] + cmd[1:] + [path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10, env=env)
             return True
     return False
 
 
-# ---------------------------------------------------------------- config / cli
+# ---------------------------------------------------------------- config
 def load_config():
-    cfg = dict(DEFAULTS)
+    cfg = json.loads(json.dumps(DEFAULTS))
     try:
         with open(CONFIG) as f:
             cfg.update(json.load(f))
@@ -380,28 +447,51 @@ def load_config():
     if cfg["style"] not in STYLES:
         cfg["style"] = DEFAULTS["style"]
     try:
-        cfg["gain"] = max(0.02, min(1.0, float(cfg["gain"])))
+        cfg["gain"] = max(0.0, min(1.0, float(cfg["gain"])))
     except (TypeError, ValueError):
         cfg["gain"] = DEFAULTS["gain"]
+    if not isinstance(cfg.get("agents"), dict):
+        cfg["agents"] = {}
     return cfg
 
 
 def save_config(cfg):
-    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    out = {k: cfg[k] for k in DEFAULTS}
+    if not out["agents"]:
+        del out["agents"]
     with open(CONFIG, "w") as f:
-        json.dump({k: cfg[k] for k in DEFAULTS}, f, indent=2)
+        json.dump(out, f, indent=2)
         f.write("\n")
 
 
+def style_for(cfg, agent):
+    s = cfg["agents"].get(agent or "")
+    return s if s in STYLES else cfg["style"]
+
+
 def chime_path(style, session_id, gain):
+    """Rendered WAV for this style+session, cached. A custom style that fails to
+    render falls back to the default style rather than staying silent."""
+    try:
+        return _chime_path(style, session_id, gain)
+    except Exception:
+        if style in BUILTIN_STYLES:
+            raise
+        return _chime_path(DEFAULTS["style"], session_id, gain)
+
+
+def _chime_path(style, session_id, gain):
     os.makedirs(CACHE, exist_ok=True)
-    tag = f"{style}-{fnv1a(session_id):08x}-{int(gain * 1000)}-{VERSION}.wav"
+    ver = f"c{CUSTOM_MTIME[style]}" if style in CUSTOM_MTIME else VERSION
+    tag = f"{style}-{fnv1a(session_id):08x}-{int(gain * 1000)}-{ver}.wav"
     path = os.path.join(CACHE, tag)
     if not os.path.exists(path):
         write_wav(path, render(style, session_id, gain))
     return path
 
 
+# ---------------------------------------------------------------- muting
 def _mute_file(session_id):
     safe = "".join(c for c in session_id if c.isalnum() or c in "-_")[:128]
     return os.path.join(MUTED, safe or f"{fnv1a(session_id):08x}")
@@ -432,8 +522,12 @@ def prune_mutes(max_age_days=30):
         pass
 
 
+def volume_pct(cfg):
+    return int(round(cfg["gain"] * 100))
+
+
 def status_text(cfg, session_id):
-    lines = [f"style {cfg['style']}, gain {cfg['gain']}"]
+    lines = [f"style {cfg['style']}, volume {volume_pct(cfg)}%"]
     if not cfg["enabled"]:
         lines.append("chime is OFF for all sessions (/chime-on all to turn it back on)")
     elif session_id and session_muted(session_id):
@@ -443,12 +537,12 @@ def status_text(cfg, session_id):
     return "\n".join(lines)
 
 
-def interactive_session():
-    """True for a session a person is sitting at. `claude -p`, the Agent SDK and
-    other headless runs set CLAUDE_CODE_SESSION_ATTENDED=0 and an sdk-*
-    CLAUDE_CODE_ENTRYPOINT; those should stay silent. (Subagents never fire
-    the Stop hook; they have SubagentStop.)"""
-    if os.environ.get("CLAUDE_CHIME_ALWAYS") == "1":
+# ---------------------------------------------------------------- firing
+def interactive_session(agent):
+    """Only chime for sessions a person is attending. For Claude Code, `claude -p`,
+    the Agent SDK and other headless runs set CLAUDE_CODE_SESSION_ATTENDED=0 and
+    an sdk-* CLAUDE_CODE_ENTRYPOINT. (Subagents never fire Stop.)"""
+    if os.environ.get("CLAUDE_CHIME_ALWAYS") == "1" or agent != "claude":
         return True
     attended = os.environ.get("CLAUDE_CODE_SESSION_ATTENDED")
     if attended is not None:
@@ -459,39 +553,234 @@ def interactive_session():
     return True
 
 
-def run_hook(cfg):
-    """Read the hook JSON, detach, and return at once so Claude is never blocked."""
-    try:
-        session_id = json.load(sys.stdin).get("session_id") or "unknown"
-    except (ValueError, AttributeError):
-        session_id = "unknown"
-    if not cfg["enabled"] or session_muted(session_id) or not interactive_session():
+SESSION_KEYS = ("session_id", "conversation_id", "thread-id", "thread_id", "sessionID", "sessionId")
+
+
+def session_from(payload):
+    if isinstance(payload, dict):
+        for k in SESSION_KEYS:
+            if payload.get(k):
+                return str(payload[k])
+    for k in ("CLAUDE_CODE_SESSION_ID", "GEMINI_SESSION_ID", "CODEX_THREAD_ID"):
+        if os.environ.get(k):
+            return os.environ[k]
+    return None
+
+
+def fallback_session():
+    """For `ping` with no id: one chime per terminal."""
+    for k in ("TERM_SESSION_ID", "WT_SESSION", "TMUX_PANE", "WINDOWID"):
+        if os.environ.get(k):
+            return os.environ[k]
+    for fd in (0, 1, 2):
+        try:
+            return os.ttyname(fd)
+        except OSError:
+            continue
+    return "default"
+
+
+def fire(cfg, session_id, agent, detach=True):
+    if not cfg["enabled"] or session_muted(session_id) or not interactive_session(agent):
         return 0
-    if not hasattr(os, "fork"):  # Windows: no fork, play in the foreground (short)
-        play_win(chime_path(cfg["style"], session_id, cfg["gain"]))
+    style = style_for(cfg, agent)
+    if not detach or not hasattr(os, "fork"):
+        play(chime_path(style, session_id, cfg["gain"]))
         return 0
-    if os.fork() > 0:
+    if os.fork() > 0:  # return at once; never keep the agent waiting
         return 0
     os.setsid()
     devnull = os.open(os.devnull, os.O_RDWR)
     for fd in (0, 1, 2):
         os.dup2(devnull, fd)
     try:
-        play(chime_path(cfg["style"], session_id, cfg["gain"]))
+        play(chime_path(style, session_id, cfg["gain"]))
         prune_mutes()
     finally:
         os._exit(0)
 
 
-def play_win(path):
-    try:
-        import winsound
-        winsound.PlaySound(path, winsound.SND_FILENAME)
-        return True
-    except Exception:
+def run_hook(cfg, agent):
+    payload = {}
+    if not sys.stdin.isatty():
+        try:
+            payload = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            payload = {}
+    if agent == "cursor" and isinstance(payload, dict) and payload.get("status") == "aborted":
+        return 0  # you pressed stop, so you are already looking
+    return fire(cfg, session_from(payload) or "unknown", agent)
+
+
+# ---------------------------------------------------------------- agent setup
+MARK = "session-chime"
+OPENCODE_PLUGIN = """// session-chime for OpenCode: chime when a session goes idle (agent finished a turn).
+// Installed by `chime.py setup opencode`; remove with `chime.py remove opencode`.
+import { spawn } from "node:child_process";
+
+const SCRIPT = %s;
+
+export const SessionChime = async () => ({
+  event: async ({ event }) => {
+    if (event?.type !== "session.idle") return;
+    const id = String(event.properties?.sessionID ?? "opencode");
+    try {
+      spawn("python3", [SCRIPT, "ping", "--agent", "opencode", "--session", id],
+            { detached: true, stdio: "ignore" }).unref();
+    } catch {}
+  },
+});
+"""
+
+
+def _home(*p):
+    return os.path.join(os.path.expanduser("~"), *p)
+
+
+def agent_paths():
+    claude = os.environ.get("CLAUDE_CONFIG_DIR") or _home(".claude")
+    codex = os.environ.get("CODEX_HOME") or _home(".codex")
+    return {
+        "claude": os.path.join(claude, "settings.json"),
+        "codex": os.path.join(codex, "hooks.json"),
+        "gemini": _home(".gemini", "settings.json"),
+        "cursor": _home(".cursor", "hooks.json"),
+        "opencode": os.path.join(_XDG_CONFIG, "opencode", "plugins", "session-chime.js"),
+    }
+
+
+def detect_agents():
+    found = []
+    paths = agent_paths()
+    for a in AGENTS:
+        cfg_dir = os.path.dirname(paths[a])
+        if a == "opencode":
+            cfg_dir = os.path.dirname(cfg_dir)
+        bins = {"cursor": ("cursor", "cursor-agent")}.get(a, (a,))
+        if os.path.isdir(cfg_dir) or any(shutil.which(b) for b in bins):
+            found.append(a)
+    return found
+
+
+def _edit_json(path, mutate):
+    data = {}
+    if os.path.exists(path):
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except ValueError as e:
+            return f"skipped: {path} is not plain JSON ({e}); edit it by hand"
+    before = json.dumps(data, sort_keys=True)
+    msg = mutate(data)
+    if json.dumps(data, sort_keys=True) == before:
+        return msg or "unchanged"
+    if os.path.exists(path):
+        shutil.copy2(path, path + ".bak-session-chime")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    return msg or "updated"
+
+
+def _ours(entry):
+    """True if a hook entry (any agent's shape) belongs to session-chime."""
+    if not isinstance(entry, dict):
         return False
+    if MARK in str(entry.get("command", "")) or entry.get("name") == MARK:
+        return True
+    return any(_ours(h) for h in entry.get("hooks", []) if isinstance(h, dict))
 
 
+def _set_event(data, event, entry):
+    hooks = data.setdefault("hooks", {})
+    kept = [e for e in hooks.get(event, []) if not _ours(e)]
+    if entry is not None:
+        kept.append(entry)
+    if kept:
+        hooks[event] = kept
+    else:
+        hooks.pop(event, None)
+        if not hooks:
+            data.pop("hooks", None)
+
+
+def _command(agent):
+    return f'python3 "{os.path.abspath(__file__)}" hook --agent {agent}'
+
+
+def setup_agent(agent, install):
+    path = agent_paths()[agent]
+    if agent == "claude":
+        def mutate(d):
+            if install and any(k.startswith("session-chime@") and v for k, v in d.get("enabledPlugins", {}).items()):
+                _set_event(d, "Stop", None)
+                return "plugin already installed; using that"
+            _set_event(d, "Stop", {"hooks": [{"type": "command", "command": _command(agent), "timeout": 5}]}
+                       if install else None)
+        msg = _edit_json(path, mutate)
+        msg += "; " + _claude_commands(os.path.dirname(path), install and "plugin" not in msg)
+        return msg
+    if agent == "codex":
+        return _edit_json(path, lambda d: _set_event(
+            d, "Stop", {"hooks": [{"type": "command", "command": _command(agent), "timeout": 5}]}
+            if install else None)) + ("; trust it once in Codex with /hooks" if install else "")
+    if agent == "gemini":
+        return _edit_json(path, lambda d: _set_event(
+            d, "AfterAgent", {"matcher": "*", "hooks": [{"name": MARK, "type": "command",
+                                                          "command": _command(agent), "timeout": 5000}]}
+            if install else None))
+    if agent == "cursor":
+        def mutate(d):
+            d.setdefault("version", 1)
+            hooks = d.setdefault("hooks", {})
+            kept = [e for e in hooks.get("stop", []) if not _ours(e)]
+            if install:
+                kept.append({"command": _command(agent), "timeout": 5})
+            if kept:
+                hooks["stop"] = kept
+            else:
+                hooks.pop("stop", None)
+        return _edit_json(path, mutate)
+    if agent == "opencode":
+        if install:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(OPENCODE_PLUGIN % json.dumps(os.path.abspath(__file__)))
+            return "plugin written"
+        if os.path.exists(path):
+            os.remove(path)
+            return "plugin removed"
+        return "unchanged"
+    raise ValueError(agent)
+
+
+def _claude_commands(claude_dir, install):
+    src = os.path.join(HERE, "commands")
+    dest = os.path.join(claude_dir, "commands")
+    names = sorted(f for f in os.listdir(src) if f.endswith(".md")) if os.path.isdir(src) else []
+    if install and names:
+        os.makedirs(dest, exist_ok=True)
+        for n in names:
+            with open(os.path.join(src, n)) as f:
+                body = f.read().replace("${CLAUDE_PLUGIN_ROOT}/chime.py", os.path.abspath(__file__))
+            with open(os.path.join(dest, n), "w") as f:
+                f.write(body)
+        return "slash commands installed"
+    removed = 0
+    for n in ("chime.md", "chime-on.md", "chime-off.md", "chime-volume.md"):
+        p = os.path.join(dest, n)
+        try:
+            with open(p) as f:
+                if "chime.py" in f.read():
+                    os.remove(p)
+                    removed += 1
+        except OSError:
+            pass
+    return f"{removed} slash commands removed" if removed else "no slash commands"
+
+
+# ---------------------------------------------------------------- cli
 def picker_path():
     for p in (os.path.join(HERE, "docs", "index.html"), os.path.join(HERE, "picker.html")):
         if os.path.exists(p):
@@ -499,41 +788,95 @@ def picker_path():
     return None
 
 
+def parse_volume(value, cfg):
+    v = value.strip().lower().rstrip("%")
+    cur = volume_pct(cfg)
+    if v in ("up", "+", "louder"):
+        pct = cur + 10
+    elif v in ("down", "-", "quieter", "softer"):
+        pct = cur - 10
+    else:
+        pct = float(v)
+        if 0 < pct <= 1 and "." in v:  # 0.35 style gain
+            pct *= 100
+    return max(0.0, min(100.0, pct)) / 100
+
+
 def main(argv):
+    load_custom_styles(verbose=argv[:1] in ([], ["list"], ["play"], ["audition"]))
     cfg = load_config()
-    ap = argparse.ArgumentParser(prog="chime", description="Per-session completion chime for Claude Code.")
+    styles = list(STYLES)
+    ap = argparse.ArgumentParser(prog="session-chime",
+                                 description="Per-session completion chime for AI coding agents.")
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("hook", help="Stop-hook entry point (reads hook JSON on stdin)")
+    p = sub.add_parser("hook", help="hook entry point (reads hook JSON on stdin)")
+    p.add_argument("--agent", default="claude", choices=AGENTS)
+    p = sub.add_parser("ping", help="chime now, detached (for tools without hooks)")
+    p.add_argument("--agent", default="other")
+    p.add_argument("--session", help="session id (default: this terminal)")
+    for name in ("setup", "remove"):
+        p = sub.add_parser(name, help=f"{name} hooks for agents (default: all detected)")
+        p.add_argument("agents", nargs="*", choices=list(AGENTS) + ["all"], metavar="AGENT")
     sub.add_parser("list", help="list styles")
-    p_set = sub.add_parser("set", help="choose a style")
-    p_set.add_argument("style", choices=list(STYLES))
-    p_gain = sub.add_parser("gain", help="set loudness (0.02-1.0)")
-    p_gain.add_argument("value", type=float)
+    p = sub.add_parser("set", help="choose a style")
+    p.add_argument("style", choices=styles)
+    p.add_argument("--agent", choices=AGENTS, help="only for this agent")
+    p = sub.add_parser("volume", help="show or set volume: 0-100, up, down")
+    p.add_argument("value", nargs="?")
+    p = sub.add_parser("gain", help=argparse.SUPPRESS)
+    p.add_argument("value")
     for name, verb in (("on", "unmute"), ("off", "mute")):
         p = sub.add_parser(name, help=f"{verb} every session, or one with --session")
         p.add_argument("--session", help=f"{verb} only this session id")
-        p.add_argument("scope", nargs="?", choices=["all"], help=f"{verb} every session even if --session is given")
-    p_status = sub.add_parser("status", help="show state (optionally set a style first)")
-    p_status.add_argument("--session", help="session id to report on")
-    p_status.add_argument("style", nargs="?", choices=list(STYLES))
-    p_play = sub.add_parser("play", help="play a chime now")
-    p_play.add_argument("-s", "--style", choices=list(STYLES))
-    p_play.add_argument("--session", default="preview", help="session id to hash")
+        p.add_argument("scope", nargs="?", choices=["all"], help=f"{verb} every session even with --session")
+    p = sub.add_parser("status", help="show state (optionally set a style first)")
+    p.add_argument("--session")
+    p.add_argument("style", nargs="?", choices=styles)
+    p = sub.add_parser("play", help="play a chime now")
+    p.add_argument("-s", "--style", choices=styles)
+    p.add_argument("--session", default="preview")
+    p = sub.add_parser("audition", help="play four random sessions of a style")
+    p.add_argument("style", nargs="?", choices=styles)
     sub.add_parser("picker", help="open the style picker in a browser")
     args = ap.parse_args(argv)
 
     if args.cmd == "hook":
-        return run_hook(cfg)
+        return run_hook(cfg, args.agent)
+    if args.cmd == "ping":
+        return fire(cfg, args.session or fallback_session(), args.agent)
+    if args.cmd in ("setup", "remove"):
+        targets = list(AGENTS) if "all" in args.agents else (args.agents or detect_agents())
+        if not targets:
+            print("no supported agents found; name one: " + ", ".join(AGENTS))
+            return 1
+        for a in targets:
+            print(f"  {a:9} {setup_agent(a, args.cmd == 'setup')}")
+        return 0
     if args.cmd in (None, "list"):
         state = "on" if cfg["enabled"] else "off (muted)"
-        print(f"chime is {state}, gain {cfg['gain']}, config {CONFIG}")
+        print(f"chime is {state}, volume {volume_pct(cfg)}%, config {CONFIG}")
+        for agent, s in cfg["agents"].items():
+            print(f"  {agent} uses {s}")
         for name, (_, desc) in STYLES.items():
             print(f" {'*' if name == cfg['style'] else ' '} {name:9} {desc}")
         return 0
     if args.cmd == "set":
-        cfg["style"] = args.style
-    elif args.cmd == "gain":
-        cfg["gain"] = max(0.02, min(1.0, args.value))
+        if args.agent:
+            cfg["agents"][args.agent] = args.style
+        else:
+            cfg["style"] = args.style
+    elif args.cmd in ("volume", "gain"):
+        if args.value is None:
+            print(f"volume {volume_pct(cfg)}%")
+            return 0
+        try:
+            cfg["gain"] = parse_volume(args.value, cfg) if args.cmd == "volume" else float(args.value)
+        except ValueError:
+            print("volume takes a number from 0 to 100, or up / down", file=sys.stderr)
+            return 1
+        save_config(cfg)
+        print(f"Chime volume {volume_pct(cfg)}%." + (" (0% is silent)" if cfg["gain"] == 0 else ""))
+        return 0
     elif args.cmd in ("on", "off"):
         if args.session and args.scope != "all":
             set_session_muted(args.session, args.cmd == "off")
@@ -556,11 +899,19 @@ def main(argv):
         print(status_text(cfg, args.session))
         return 0
     elif args.cmd == "play":
-        path = chime_path(args.style or cfg["style"], args.session, cfg["gain"])
-        if not (play(path) if hasattr(os, "fork") else play_win(path)):
-            print(f"no audio player found (tried {', '.join(c[0] for c in PLAYERS)}); wav at {path}",
-                  file=sys.stderr)
+        if not play(chime_path(args.style or cfg["style"], args.session, cfg["gain"])):
+            print(f"no audio player found (tried {', '.join(c[0] for c in PLAYERS)})", file=sys.stderr)
             return 1
+        return 0
+    elif args.cmd == "audition":
+        import random
+        import time
+        style = args.style or cfg["style"]
+        for _ in range(4):
+            sid = "%08x" % random.getrandbits(32)
+            print(f"{style} / session {sid}")
+            play(chime_path(style, sid, cfg["gain"]))
+            time.sleep(0.4)
         return 0
     elif args.cmd == "picker":
         import webbrowser
@@ -572,7 +923,7 @@ def main(argv):
         print(page)
         return 0
     save_config(cfg)
-    print(f"style {cfg['style']}, gain {cfg['gain']}, {'on' if cfg['enabled'] else 'off'}")
+    print(f"style {cfg['style']}, volume {volume_pct(cfg)}%, {'on' if cfg['enabled'] else 'off'}")
     return 0
 
 

@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
               "process.stdout.write(JSON.stringify(o));") % json.dumps(IDS)
     out = subprocess.run(["node", "-e", driver], cwd=tmp, capture_output=True, text=True, check=True).stdout
 js_renders = json.loads(out)
-assert set(s for s in (k.split("|")[0] for k in js_renders)) == set(chime.STYLES), "style lists differ"
+assert set(k.split("|")[0] for k in js_renders) == set(chime.BUILTIN_STYLES), "style lists differ"
 worst = 0.0
 for key, samples in js_renders.items():
     style, sid = key.split("|", 1)
