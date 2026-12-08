@@ -1,4 +1,37 @@
-# claude-session-chime
+<div align="center">
+
+# 🔔 claude-session-chime
+
+### Stop watching Claude think.
+
+**Hit enter, then walk away. Claude chimes when it's your turn.**
+
+[![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#option-a-claude-code-plugin-recommended)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-zero-3d6b5c)](#install)
+[![Hear it](https://img.shields.io/badge/%E2%96%B6_hear_it-in_your_browser-555)](https://trueoriginlabs.github.io/claude-session-chime/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
+
+---
+
+You give Claude a big task. Then you watch the spinner. You check back in 30 seconds. Then again. You alt-tab,
+forget, and come back ten minutes later to find it has been waiting for you the whole time.
+
+**Not any more.** Make a coffee. Stretch. Answer that email. Look out a window, or at your other monitor. When
+Claude finishes, you'll hear a soft little chime, and you'll know **which** session finished, because every
+session has its own sound.
+
+- 🎵 **One sound per session.** Five terminals open? You can tell which one is calling by ear.
+- 🤫 **Gentle on purpose.** Soft bells, pads and pure tones, not alarms. Comfortable in headphones all day.
+- 🚦 **11 styles,** from glass chimes and singing bowls to Japanese pedestrian-crossing chirps.
+- 🔇 **`/chime-off` when you're in the zone.** Mute one session or all of them, straight from Claude Code.
+- 🧠 **Quiet when no one is listening.** Headless `claude -p` runs, the Agent SDK and subagents never make a sound.
+- ⚡ **Gets out of the way.** Pure Python standard library; the hook returns in about 40 ms.
+
+---
+
+## What it does
 
 A gentle sound when [Claude Code](https://claude.com/claude-code) finishes a prompt, **different for every
 session**, so you can tell your terminals apart by ear.
